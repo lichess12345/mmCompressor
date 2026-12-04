@@ -1,0 +1,8 @@
+build/
+build-*/
+JUCE/
+*.user
+.vs/
+.vscode/
+.idea/
+snapshot*.png

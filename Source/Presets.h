@@ -1,6 +1,6 @@
 #pragma once
-// Werkspresets und Benutzerpresets (Dateien im Ordner "Dokumente\mmCompressor Presets").
-// Laden/Speichern läuft ausschließlich im Message-Thread.
+// Factory presets and user presets (files in the folder "Documents/mmCompressor Presets").
+// Loading/saving runs on the message thread only.
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <utility>
@@ -11,7 +11,7 @@ namespace mmc::presets
 struct PresetValue
 {
     const char* id;
-    float value;  // in Anzeigeeinheiten (dB, ms, %, Auswahlindex)
+    float value;  // in display units (dB, ms, %, choice index)
 };
 
 struct FactoryPreset
@@ -22,7 +22,7 @@ struct FactoryPreset
 
 const std::vector<FactoryPreset>& factory();
 
-// Setzt alle Parameter auf Default, danach die Presetwerte (Host wird benachrichtigt)
+// Sets every parameter to its default, then the preset values (the host is notified)
 void applyFactory (juce::AudioProcessorValueTreeState& state, const FactoryPreset& preset);
 
 juce::File userPresetFolder();

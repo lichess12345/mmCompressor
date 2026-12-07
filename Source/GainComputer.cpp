@@ -19,10 +19,10 @@ float softKneeGain (float x, float ratio, float kneeDb, bool upward) noexcept
     const float m = upward ? (1.0f - 1.0f / ratio)   // >= 0
                            : (1.0f / ratio - 1.0f);  // <= 0
 
-    // Spiegelung um den Threshold. Hinweis: Im Bauplan-Listing steht der Hard-Knee-Zweig
-    // vor der Spiegelung; für upward liefert m*x dort ein negatives Vorzeichen. Hier wird
-    // zuerst gespiegelt, damit Hard-Knee exakt dem Grenzfall K->0 der Soft-Knee entspricht
-    // (Pflichtprüfung 4.1: "K = 0 entspricht exakt Hard-Knee", "korrekte Vorzeichen").
+    // Mirror around the threshold. Note: the spec listing has the hard-knee branch
+    // before the mirroring; for upward, m*x then has the wrong sign. Here we mirror
+    // first, so the hard knee is exactly the limit K->0 of the soft knee
+    // (mandatory check 4.1: "K = 0 equals the hard knee exactly", "correct signs").
     if (upward)
         x = -x;
 
@@ -44,7 +44,7 @@ float downwardGainDb (float inputDb, float thresholdDb, float ratio, float kneeD
 
 float upwardGainDb (float inputDb, float thresholdDb, float ratio, float kneeDb, float floorDb) noexcept
 {
-    // Floor wird vor der Kennlinienberechnung angewendet (3.3, 4.1)
+    // The floor is applied before evaluating the curve (3.3, 4.1)
     const float effectiveInputDb = std::max (clampInput (inputDb), sanitize (floorDb, -60.0f));
     const float x = effectiveInputDb - sanitize (thresholdDb, -18.0f);
     return std::clamp (softKneeGain (x, ratio, kneeDb, true), 0.0f, kMaxUpwardGain);
@@ -60,8 +60,8 @@ float computeGainDb (float inputDb, const CurveParams& p) noexcept
             return upwardGainDb (inputDb, p.thresholdDb, p.upwardRatio > 0.0f ? p.upwardRatio : p.ratio, p.kneeDb, p.upwardFloorDb);
         case Direction::Dual:
         default:
-            // Beide Zweige sind am Threshold exakt 0 und einzeln C¹-stetig, die Summe also auch.
-            // Downward nutzt ratio, Upward die eigene upwardRatio (Regler "Upward" im Dual-Modus).
+            // Both branches are exactly 0 at the threshold and individually C1-continuous, so is their sum.
+            // Downward uses ratio, upward its own upwardRatio ("Upward" control in Dual mode).
             return downwardGainDb (inputDb, p.thresholdDb, p.ratio, p.kneeDb)
                  + upwardGainDb (inputDb, p.thresholdDb, p.upwardRatio > 0.0f ? p.upwardRatio : p.ratio, p.kneeDb, p.upwardFloorDb);
     }

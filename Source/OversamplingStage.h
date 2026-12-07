@@ -1,18 +1,18 @@
 #pragma once
-// Oversampling Off/2x/4x/8x (Bauplan v3.4, 10).
+// Oversampling Off/2x/4x/8x (design spec v3.4, 10).
 //
-// Dokumentierte Abweichung: Statt juce::dsp::Oversampling wird eine eigene linearphasige
-// Halfband-FIR-Kaskade (Kaiser-Fenster, ca. 125 dB Sperrdämpfung) verwendet. Messung mit
-// JUCE 8.0.4: 4x/8x haben halbzahlige Latenzen (59.5 / 64.25 Samples); die Option
-// "useIntegerLatency" rundet über ein Thiran-Allpass, das bei hohen Frequenzen die Phase
-// verschiebt (Residual -37 dB bei 5 kHz), und die Durchlass-Welligkeit liegt bei ca. -84 dB.
-// Der verbindliche Diff-Nulltest (< -90 dBFS) ist damit nicht erreichbar.
-// Hier ist jede Stufe streng linearphasig; eine ganzzahlige Zusatzverzögerung im
-// überabgetasteten Takt macht die Gesamtlatenz exakt ganzzahlig (kein Allpass, keine Interpolation).
+// Documented deviation: instead of juce::dsp::Oversampling a custom linear-phase
+// half-band FIR cascade (Kaiser window, about 125 dB stopband attenuation) is used. Measured with
+// JUCE 8.0.4: 4x/8x have fractional latencies (59.5 / 64.25 samples); the option
+// "useIntegerLatency" rounds via a Thiran allpass that shifts the phase at high frequencies
+// (residual -37 dB at 5 kHz), and the passband ripple is about -84 dB.
+// The mandatory diff null test (< -90 dBFS) cannot be met that way.
+// Here every stage is strictly linear phase; an extra integer delay at the
+// oversampled rate makes the total latency an exact integer (no allpass, no interpolation).
 //
-// Der Wrapper verarbeitet 4 Kanäle: Audio L/R und den Gain-Verlauf L/R. Gain und Audio
-// laufen durch identische Filter und bleiben im überabgetasteten Bereich exakt zeitgleich.
-// Alle Puffer werden in prepare() angelegt; process() ist allokationsfrei.
+// The wrapper processes 4 channels: audio L/R and the gain curve L/R. Gain and audio
+// pass through identical filters and stay exactly time aligned at the oversampled rate.
+// All buffers are allocated in prepare(); process() does not allocate.
 
 #include <juce_dsp/juce_dsp.h>
 #include <array>
@@ -20,7 +20,7 @@
 
 namespace mmc
 {
-// Doppelt gespeicherter Ringpuffer: data()[j] = j Samples zurück, zusammenhängend lesbar
+// Double-stored ring buffer: data()[j] = j samples back, readable contiguously
 struct History
 {
     std::vector<float> buf;
@@ -37,7 +37,7 @@ struct History
     inline const float* data() const noexcept { return buf.data() + pos; }
 };
 
-// Halfband-FIR mit N = 4m + 3 Taps (Mitte = 0.5, gerade Abstände zur Mitte = 0)
+// Half-band FIR with N = 4m + 3 taps (centre = 0.5, even distances from the centre = 0)
 class HalfbandStage
 {
 public:
@@ -54,7 +54,7 @@ public:
 
 private:
     int m = 0;
-    std::vector<float> even;  // h[0], h[2], ... (2m + 2 Taps)
+    std::vector<float> even;  // h[0], h[2], ... (2m + 2 taps)
     History upHist[kChannels], downEven[kChannels], downOdd[kChannels];
 
     inline float dot (const float* x) const noexcept
@@ -76,7 +76,7 @@ public:
     void prepare (double sampleRate, int maxBlockSize);
     void reset() noexcept;
 
-    void setSetting (int index) noexcept;   // 0..3, setzt den Filterzustand zurück
+    void setSetting (int index) noexcept;   // 0..3, resets the filter state
     int getSetting() const noexcept { return setting; }
     int getFactor() const noexcept { return 1 << setting; }
     double getProcessingRate() const noexcept { return baseRate * getFactor(); }
@@ -84,9 +84,9 @@ public:
     int getLatencySamples (int index) const noexcept { return latencies[(size_t) index]; }
     int getMaxLatencySamples() const noexcept;
 
-    // fn (juce::dsp::AudioBlock<float>& block) arbeitet auf dem (über)abgetasteten Block.
-    // block: kNumChannels Kanäle, höchstens maxBlockSize Samples. Danach enthalten die
-    // Audio-Kanäle 0/1 das heruntergetastete Ergebnis.
+    // fn (juce::dsp::AudioBlock<float>& block) works on the (over)sampled block.
+    // block: kNumChannels channels, at most maxBlockSize samples. Afterwards the
+    // audio channels 0/1 hold the downsampled result.
     template <typename Fn>
     void process (juce::dsp::AudioBlock<float>& block, Fn&& fn) noexcept
     {
@@ -115,7 +115,7 @@ public:
         juce::dsp::AudioBlock<float> innerBlock (ptrs, (size_t) kNumChannels, (size_t) inner);
         fn (innerBlock);
 
-        // ganzzahlige Zusatzverzögerung im überabgetasteten Takt (macht die Latenz ganzzahlig)
+        // extra integer delay at the oversampled rate (makes the latency an integer)
         const int d = extraDelay[(size_t) setting];
         if (d > 0)
             for (int ch = 0; ch < 2; ++ch)
@@ -143,7 +143,7 @@ public:
 
 private:
     std::array<HalfbandStage, 3> stages;
-    std::array<std::array<std::vector<float>, kNumChannels>, 4> buffers;  // je Stufe (Index = log2 Faktor)
+    std::array<std::array<std::vector<float>, kNumChannels>, 4> buffers;  // per stage (index = log2 factor)
     std::array<History, 2> alignDelay;
     std::array<int, kNumSettings> latencies {}, extraDelay {};
     double baseRate = 48000.0;

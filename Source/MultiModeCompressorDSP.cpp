@@ -167,17 +167,17 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
 
     for (int i = 0; i < n; ++i)
     {
-        // ---- Detektorquelle (1.2) ----
+        // ---- Detector source (1.2) ----
         float d[2] = { 0.0f, 0.0f };
         if (external)
         {
             if (numScCh == 1)
             {
-                d[0] = d[1] = sc[0][i];                     // Mono-SC auf beide Detektorkanäle
+                d[0] = d[1] = sc[0][i];                     // mono SC drives both detector channels
             }
             else if (numCh == 2)
             {
-                d[0] = sc[0][i];                            // Stereo-SC bleibt kanalgetrennt
+                d[0] = sc[0][i];                            // stereo SC stays per channel
                 d[1] = sc[1][i];
                 if (ms)
                     stereo::encodeMS (d[0], d[1], d[0], d[1]);
@@ -198,7 +198,7 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
             if (numCh == 2) d[1] = w[1][i];
         }
 
-        // ---- Emphasis -> Detector-EQ -> Peak/RMS + Ballistik ----
+        // ---- Emphasis -> detector EQ -> peak/RMS + ballistics ----
         float lev[2] = { kMinDb, kMinDb };
         for (int c = 0; c < numCh; ++c)
         {
@@ -207,7 +207,7 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
             lev[c] = detectors[c].process (e, pp.blend[i]);
         }
 
-        // ---- Channel Link -> Gain-Computer ----
+        // ---- Channel link -> gain computer ----
         const float maxLev = numCh == 2 ? std::max (lev[0], lev[1]) : lev[0];
         cp.thresholdDb   = pp.threshold[i];
         cp.ratio         = pp.ratio[i];
@@ -215,8 +215,8 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
         cp.upwardFloorDb = pp.floor[i];
         cp.upwardRatio   = pp.upRatio[i];
 
-        // M/S: Ziel (M+S / Mid / Side) als geglättetes Gewicht je Kanal, Side mit eigenem Threshold-Versatz.
-        // Wird nur ein Kanal bearbeitet, entfällt der Link (sonst würde z. B. der laute Mid-Pegel die Side regeln).
+        // M/S: target (M+S / Mid / Side) as a smoothed weight per channel, side with its own threshold offset.
+        // If only one channel is processed the link is dropped (otherwise e.g. the loud mid would control the side).
         const float wMs[2] = { ms ? pp.msWeight[0][i] : 1.0f, ms ? pp.msWeight[1][i] : 1.0f };
         const float linkAmt = pp.link[i] * std::min (wMs[0], wMs[1]);
 
@@ -225,14 +225,14 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
             const float linked = numCh == 2 ? linkLevelDb (lev[c], maxLev, linkAmt) : lev[c];
             cp.thresholdDb = pp.threshold[i] + (ms && c == 1 ? pp.sideOffset[i] : 0.0f);
             float gDb = wMs[c] * gain::computeGainDb (linked, cp);
-            if (feedback)  // Stabilitäts-Limit im Rückkopplungskreis
+            if (feedback)  // stability limit inside the feedback loop
                 gDb = std::clamp (gDb, prevGainDb[c] - maxStepDb, prevGainDb[c] + maxStepDb);
             prevGainDb[c] = gDb;
 
             // Look-ahead is never active with Feed-Back, so fbPrev always sees the undelayed gain
             const float gl = dbToLin (useLookahead ? lookahead[c].process (gDb) : gDb);
             g[c][i] = gl;
-            // Feed-Back: Signal nach der Gain-Reduction, wirkt erst im nächsten Sample (1-Sample-Delay)
+            // Feed-Back: signal after the gain reduction, takes effect one sample later (1-sample delay)
             fbPrev[c] = flushDenormal (w[c][i] * gl);
 
             if (std::abs (gDb) > std::abs (gainPeakDb[c]))
@@ -251,7 +251,7 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
         std::copy (g[0], g[0] + n, g[1]);
     }
 
-    // ---- Oversampling-Wrapper: Gain Reduction -> typabhängige Sättigung ----
+    // ---- Oversampling wrapper: gain reduction -> model-dependent saturation ----
     auto block = juce::dsp::AudioBlock<float> (work).getSubBlock (0, (size_t) n);
     const auto type = config.type;
     oversampling.process (block, [this, type, numCh] (juce::dsp::AudioBlock<float>& b)
@@ -267,11 +267,11 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
         }
     });
 
-    // ---- M/S-Rückwandlung ----
+    // ---- M/S decode ----
     if (ms)
     {
         stereo::StereoProcessor::decode (w[0], w[1], n);
-        // SC Listen: nur den Teil hören, der tatsächlich geregelt wird (Ziel MID / SIDE)
+        // SC Listen: only hear the part that is actually controlled (target MID / SIDE)
         for (int i = 0; i < n; ++i)
         {
             li[0][i] *= pp.msWeight[0][i];
@@ -280,7 +280,7 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
         stereo::StereoProcessor::decode (li[0], li[1], n);
     }
 
-    // ---- Auffüllen auf die konstante Gesamtlatenz (Audio und SC Listen) ----
+    // ---- Pad to the constant total latency (audio and SC Listen) ----
     for (int c = 0; c < numCh; ++c)
     {
         pad.process (c, w[c], out.getWritePointer (c), n);
@@ -365,13 +365,13 @@ void MultiModeCompressorDSP::handleConfigChange (const SlotConfig& target) noexc
 
     if (firstBlock)
     {
-        // Erster Block nach prepare/reset: direkt übernehmen, kein Crossfade nötig
+        // First block after prepare/reset: take over directly, no crossfade needed
         cur.setConfig (target);
         return;
     }
 
     if (fading)
-        return;  // nächster Wechsel nach Ende der laufenden Überblendung
+        return;  // next change after the running crossfade has finished
 
     const bool osChange = target.oversampling != cur.getConfig().oversampling;
     auto& next = slots[1 - active];
@@ -379,8 +379,8 @@ void MultiModeCompressorDSP::handleConfigChange (const SlotConfig& target) noexc
     next.setConfig (target);
 
     fading = true;
-    // Vorlauf: Latenz-Padding plus volle FIR-Länge der Oversampling-Filter (≈ 2 x Latenz),
-    // damit der neue Slot vor dem Einblenden komplett eingeschwungen ist.
+    // Pre-roll: latency padding plus the full FIR length of the oversampling filters (~2 x latency),
+    // so the new slot has fully settled before it is faded in.
     prerollRemaining = 2 * latency + 32;
     fadePos = 0;
     fadeLen = std::max (1, (int) std::lround ((osChange ? kOversamplingFadeMs : kTransitionMs) * 0.001 * sampleRate));
@@ -398,14 +398,14 @@ void MultiModeCompressorDSP::process (const ParameterSnapshot& snapshot, float* 
     numOutCh = std::clamp (numOutCh, 1, kMaxChannels);
     numScCh = sidechain != nullptr ? std::clamp (numScCh, 0, kMaxChannels) : 0;
 
-    // Externe SC: Bus vorhanden, aber stumm? (Bitwig liefert den SC-Bus immer, auch wenn nichts geroutet ist)
+    // External SC: bus present but silent? (Bitwig always provides the SC bus, even when nothing is routed)
     if (s.scSource == (int) ScSource::External && numScCh > 0)
     {
         float pk = 0.0f;
         for (int c = 0; c < numScCh; ++c)
             for (int i = 0; i < numSamples; ++i)
                 pk = std::max (pk, std::abs (sanitize (sidechain[c][i])));
-        scSilentSamples = pk < 1.0e-5f ? std::min (scSilentSamples + numSamples, 1 << 30) : 0;   // unter -100 dBFS
+        scSilentSamples = pk < 1.0e-5f ? std::min (scSilentSamples + numSamples, 1 << 30) : 0;   // below -100 dBFS
     }
     else
     {
@@ -415,7 +415,7 @@ void MultiModeCompressorDSP::process (const ParameterSnapshot& snapshot, float* 
     if (needsReset)
         reset();
 
-    // ---- Zielwerte (einmal pro Block) ----
+    // ---- Targets (once per block) ----
     inputGain.setTargetValue (dbToLin (s.inputGain));
     outputTrim.setTargetValue (dbToLin (s.outputTrim));
     dryWet.setTargetValue (s.dryWet);
@@ -452,7 +452,7 @@ void MultiModeCompressorDSP::process (const ParameterSnapshot& snapshot, float* 
     target.type = (CompressorType) s.type;
     target.direction = (Direction) s.direction;
     target.topology = (Topology) s.topology;
-    target.stereoMode = numCh == 2 ? (StereoMode) s.stereoMode : StereoMode::Classic; // Mono-Fallback
+    target.stereoMode = numCh == 2 ? (StereoMode) s.stereoMode : StereoMode::Classic; // mono fallback
     target.scSource = (ScSource) s.scSource;
     target.oversampling = s.oversampling;
     target.lookaheadSamples = lookaheadSamplesFor (s, numScCh);
@@ -473,7 +473,7 @@ void MultiModeCompressorDSP::process (const ParameterSnapshot& snapshot, float* 
 
         processChunk (s, ch, numCh, sc, numScCh, n, sink);
 
-        // ---- Kanalrouting (9) ----
+        // ---- Channel routing (9) ----
         if (numOutCh == 2 && numCh == 1)
         {
             float* io[2] = { channels[0] + pos, channels[1] + pos };
@@ -503,10 +503,10 @@ void MultiModeCompressorDSP::processChunk (const ParameterSnapshot& s, float* co
                                            const float* const* sc, int numScCh, int n, MeterSink* sink) noexcept
 {
     const float invCh = 1.0f / (float) numCh;
-    // M/S: Auto-Gain getrennt für Mid und Side, damit die Kompression die M/S-Balance nicht verschiebt
+    // M/S: separate auto gain for mid and side, so compression does not shift the M/S balance
     const bool msAg = s.stereoMode == (int) StereoMode::MS && numCh == 2;
 
-    // ---- Input Gain + Eingangsmeter ----
+    // ---- Input gain + input meters ----
     for (int i = 0; i < n; ++i)
     {
         const float gIn = inputGain.getNextValue();
@@ -526,18 +526,18 @@ void MultiModeCompressorDSP::processChunk (const ParameterSnapshot& s, float* co
             const float mid = 0.5f * (ch[0][i] + ch[1][i]), side = 0.5f * (ch[0][i] - ch[1][i]);
             inPower[(size_t) i] = mid * mid;
             inPowerSide[(size_t) i] = side * side;
-            // Anzeige: das Signal, das tatsächlich komprimiert wird
+            // Display: the signal that is actually compressed
             shown = s.msTarget == 1 ? std::abs (mid) : s.msTarget == 2 ? std::abs (side) : std::max (std::abs (mid), std::abs (side));
         }
         waveIn = std::max (waveIn, shown);
         detectPeakLin = std::max (detectPeakLin, shown);
     }
 
-    // ---- Dry-Referenz (nach Input Gain, vor M/S/Oversampling), um die Wet-Latenz verzögert ----
+    // ---- Dry reference (after input gain, before M/S/oversampling), delayed by the wet latency ----
     for (int c = 0; c < numCh; ++c)
         dryDelay.process (c, ch[c], dry.getWritePointer (c), n);
 
-    // ---- Sidechain kopieren (Ausgangskanäle dürfen sich mit SC-Kanälen überlappen) ----
+    // ---- Copy the sidechain (output channels may overlap with SC channels) ----
     const float* scp[kMaxChannels] = { nullptr, nullptr };
     for (int c = 0; c < numScCh; ++c)
     {
@@ -545,7 +545,7 @@ void MultiModeCompressorDSP::processChunk (const ParameterSnapshot& s, float* co
         scp[c] = scCopy.getReadPointer (c);
     }
 
-    // ---- Kontinuierliche Parameter pro Sample ----
+    // ---- Continuous parameters per sample ----
     float* r[10];
     for (int k = 0; k < 10; ++k) r[k] = ramps.getWritePointer (k);
     for (int i = 0; i < n; ++i)
@@ -585,7 +585,7 @@ void MultiModeCompressorDSP::processChunk (const ParameterSnapshot& s, float* co
             waveGain = gp;
     }
 
-    // ---- Überblendung, Auto-Gain, Trim, Mix/Diff, SC Listen ----
+    // ---- Crossfade, auto gain, trim, mix/diff, SC Listen ----
     const bool wasFading = fading;
     for (int i = 0; i < n; ++i)
     {
@@ -595,7 +595,7 @@ void MultiModeCompressorDSP::processChunk (const ParameterSnapshot& s, float* co
             if (prerollRemaining > 0) { --prerollRemaining; a = 0.0f; }
             else
             {
-                // Raised-Cosine statt linearer Rampe: kein Steigungssprung an Anfang/Ende der Blende
+                // Raised cosine instead of a linear ramp: no slope jump at the start/end of the fade
                 const float t = std::min (1.0f, (float) fadePos / (float) fadeLen);
                 a = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::pi * t);
                 ++fadePos;
@@ -612,15 +612,15 @@ void MultiModeCompressorDSP::processChunk (const ParameterSnapshot& s, float* co
             lis[c] = wasFading ? (1.0f - a) * la + a * B.getListen (c)[i] : la;
             outPow += wet[c] * wet[c];
         }
-        // Delta = was der Kompressor entfernt/hinzufügt, VOR Auto-Gain und Trim
-        // (nach Auto-Gain wäre die Differenz fast null, weil Auto-Gain den Pegel wieder angleicht)
+        // Delta = what the compressor removes/adds, BEFORE auto gain and trim
+        // (after auto gain the difference would be almost zero, because auto gain restores the level)
         const float wetRaw[2] = { wet[0], numCh > 1 ? wet[1] : 0.0f };
 
         const float agW = autoGainWeight.getNextValue();
         float gAuto = 1.0f;
         if (msAg)
         {
-            // Mid und Side einzeln an ihren Eingangspegel angleichen, dann zurück nach L/R
+            // Match mid and side to their input levels separately, then back to L/R
             float wm, ws;
             stereo::encodeMS (wet[0], wet[1], wm, ws);
             const float agM = autoGain.process (inPower[(size_t) i], wm * wm);
@@ -645,17 +645,17 @@ void MultiModeCompressorDSP::processChunk (const ParameterSnapshot& s, float* co
             const float normal = wet[c] * gAuto * trim;
 
             float o;
-            if (mix >= 1.0f)      o = normal;                 // 100 % Wet: kein Dry-Anteil
-            else if (mix <= 0.0f) o = dr;                     // 0 % Wet: kein Wet-Anteil
+            if (mix >= 1.0f)      o = normal;                 // 100 % wet: no dry share
+            else if (mix <= 0.0f) o = dr;                     // 0 % wet: no wet share
             else                  o = normal * mix + dr * (1.0f - mix);
 
-            if (dW > 0.0f) o = (1.0f - dW) * o + dW * (wetRaw[c] - dr);   // Delta (vor Auto-Gain/Trim)
-            if (lW > 0.0f) o = (1.0f - lW) * o + lW * lis[c];          // SC Listen: umgeht Kompression, AG, Trim
+            if (dW > 0.0f) o = (1.0f - dW) * o + dW * (wetRaw[c] - dr);   // Delta (before auto gain/trim)
+            if (lW > 0.0f) o = (1.0f - lW) * o + lW * lis[c];          // SC Listen: bypasses compression, AG, trim
 
             if (! std::isfinite (o))
             {
                 o = 0.0f;
-                needsReset = true;  // Zustände im nächsten Block zurücksetzen
+                needsReset = true;  // reset the states in the next block
             }
             ch[c][i] = o;
             const float ao = std::abs (o);

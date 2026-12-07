@@ -46,7 +46,7 @@ CompressorMainView::CompressorMainView (MultiModeCompressorProcessor& p)
     setLookAndFeel (&lnf);
     waveScratch.resize (512);
 
-    // ---- Kopfzeile ----
+    // ---- Header ----
     for (auto* b : { &prevBtn, &nextBtn, &presetBtn, &saveBtn }) addAndMakeVisible (*b);
     prevBtn.onClick = [this] { stepPreset (-1); };
     nextBtn.onClick = [this] { stepPreset (1); };
@@ -88,12 +88,12 @@ CompressorMainView::CompressorMainView (MultiModeCompressorProcessor& p)
     copyBtn.setTooltip ("Aktuelle Einstellung in den anderen A/B-Speicher kopieren");
     refreshAB();
 
-    // ---- Mitte ----
+    // ---- Centre ----
     addAndMakeVisible (display);
     addAndMakeVisible (meters);
     display.setTooltip ("Threshold-Linie ziehen, Ratio-Punkt auf der Kurve ziehen (oder Mausrad), Floor-Linie ziehen. Doppelklick = Default.");
 
-    // ---- Rechtes Panel ----
+    // ---- Right panel ----
     diffBtn.setComponentID ("warn");
     listenBtn.setComponentID ("warn");
     for (auto* b : { &diffBtn, &listenBtn }) { b->setClickingTogglesState (true); addAndMakeVisible (*b); }
@@ -230,7 +230,7 @@ void CompressorMainView::askSavePreset()
 
 void CompressorMainView::timerCallback()
 {
-    // Wellenform (lockfreier Ringbuffer, 30 Hz)
+    // Waveform (lock-free ring buffer, 30 Hz)
     const int got = proc.readWaveform (waveScratch.data(), (int) waveScratch.size());
     for (int i = 0; i < got; ++i)
         display.pushPoint (waveScratch[(size_t) i].in, waveScratch[(size_t) i].out, waveScratch[(size_t) i].gainDb);
@@ -248,11 +248,11 @@ void CompressorMainView::timerCallback()
     meters.setValues (v);
 
     const float g = std::abs (v.gain[0]) > std::abs (v.gain[1]) ? v.gain[0] : v.gain[1];
-    display.setLevels (m.detectInDb.load(), g);  // M/S: Pegel von Mid / Side / beiden je nach Ziel
+    display.setLevels (m.detectInDb.load(), g);  // M/S: level of mid / side / both depending on the target
     display.decay();
     display.repaint();
 
-    // Statuszeile
+    // Status line
     const double sr = proc.getCurrentSampleRate();
     const int lat = proc.getLatency();
     const bool agOn = apvts.getRawParameterValue (pid::autoGainEnabled)->load() > 0.5f;
@@ -272,13 +272,13 @@ void CompressorMainView::timerCallback()
         repaint (scArea);
     }
 
-    // Upward Floor nur relevant bei Up / Dual, Side-HPF nur bei M/S
+    // Upward floor only matters for Up / Dual, side HPF only for M/S
     const bool up = juce::roundToInt (apvts.getRawParameterValue (pid::direction)->load()) != 0;
     const bool ms = juce::roundToInt (apvts.getRawParameterValue (pid::stereoMode)->load()) == 1;
     floorBar.setAlpha (up ? 1.0f : 0.35f);
     const int dirNow = juce::roundToInt (apvts.getRawParameterValue (pid::direction)->load());
-    upRatio.setAlpha (dirNow != 0 ? 1.0f : 0.35f);   // Upward: UP und DUAL
-    ratio.setAlpha (dirNow != 1 ? 1.0f : 0.35f);     // Ratio: DOWN und DUAL
+    upRatio.setAlpha (dirNow != 0 ? 1.0f : 0.35f);   // Upward: UP and DUAL
+    ratio.setAlpha (dirNow != 1 ? 1.0f : 0.35f);     // Ratio: DOWN and DUAL
     const juce::String ratioTitle = dirNow == 2 ? "Ratio Down" : "Ratio";
     if (ratio.label.getText() != ratioTitle)
         ratio.label.setText (ratioTitle, juce::dontSendNotification);
@@ -307,7 +307,7 @@ void CompressorMainView::timerCallback()
         }
     }
 
-    // Detector-EQ-Kurve: enthält die Typ-Emphasis, also bei Typ- oder EQ-Änderung (auch Automation) neu zeichnen
+    // Detector EQ curve contains the model emphasis: redraw on model or EQ changes (automation too)
     {
         float key = 0.0f;
         for (auto* id : { pid::type, pid::eqLowFreq, pid::eqLowGain, pid::eqMidFreq, pid::eqMidQ, pid::eqMidGain, pid::eqHighFreq, pid::eqHighGain })
@@ -328,17 +328,17 @@ void CompressorMainView::paint (juce::Graphics& g)
     using namespace mmc::gui;
     g.fillAll (bg);
 
-    // Titel (Suite-Stil wie Clarity-XL)
+    // Title (suite style as in Clarity-XL)
     const auto titleFont = juce::Font (juce::FontOptions (20.0f, juce::Font::bold));
     g.setFont (titleFont);
-    // "mmCOMPRESSOR": Präfix in Akzentfarbe, Name wie bei Clarity-XL in Versalien
+    // "mmCOMPRESSOR": prefix in the accent colour, name in capitals as in Clarity-XL
     const int prefixW = (int) std::ceil (juce::GlyphArrangement::getStringWidth (titleFont, "mm"));
     g.setColour (accent); g.drawText ("mm", 18, 10, prefixW + 2, 28, juce::Justification::left);
     g.setColour (text); g.drawText ("COMPRESSOR", 18 + prefixW + 1, 10, 160, 28, juce::Justification::left);
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
     g.setColour (textDim); g.drawText ("v1.1.0", 18, 34, 60, 12, juce::Justification::left);
 
-    // Sidechain-Leiste
+    // Sidechain strip
     {
         auto sa = scArea.toFloat();
         drawPanel (g, sa);
@@ -353,7 +353,7 @@ void CompressorMainView::paint (juce::Graphics& g)
         g.drawText (statusText, (int) sa.getRight() - 470, (int) sa.getY() + 8, 456, 14, juce::Justification::right);
     }
 
-    // Rechtes Panel
+    // Right panel
     auto rp = rightArea.toFloat();
     drawPanel (g, rp);
     const float x = rp.getX() + 14.0f, right = rp.getRight() - 14.0f;
@@ -375,7 +375,7 @@ void CompressorMainView::resized()
     left.removeFromBottom (10);
     display.setBounds (left);
 
-    // ---- Kopfzeile ----
+    // ---- Header ----
     {
         auto pb = juce::Rectangle<int> (196, 13, 316, 28);
         prevBtn.setBounds (pb.removeFromLeft (26));
@@ -394,7 +394,7 @@ void CompressorMainView::resized()
         copyBtn.setBounds (hx + 138, 15, 34, 24);
     }
 
-    // ---- Rechtes Panel ----
+    // ---- Right panel ----
     const int x0 = rightArea.getX() + 14, w = rightArea.getWidth() - 28;
     diffBtn.setBounds (x0, 80, w / 2 - 4, 30);
     listenBtn.setBounds (x0 + w / 2 + 4, 80, w / 2 - 4, 30);
@@ -414,14 +414,14 @@ void CompressorMainView::resized()
         for (int i = 0; i < 5; ++i)
             bars[i]->setBounds (x0 + (i % 2) * (colW + 12), 372 + (i / 2) * 50, colW, 40);
 
-        // Topology und Stereo neben Dry/Wet bzw. darunter
+        // Topology and stereo next to / below dry/wet
         topologyLabel.setBounds (x0 + colW + 12, 472, colW, 14);
         topologySeg.setBounds (x0 + colW + 12, 488, colW, 22);
         stereoLabel.setBounds (x0, 520, colW, 14);
         stereoSeg.setBounds (x0, 536, colW, 22);
         msTargetSeg.setBounds (x0, 564, colW, 22);
         sideBar.setBounds (x0, 594, colW, 40);
-        // Upward-Ratio (Dual) rechts neben STEREO, darunter Lookahead
+        // Upward ratio (Dual) to the right of STEREO, look-ahead below it
         upRatio.setBounds (x0 + colW + 12 + (colW - 72) / 2, 514, 72, 84);
         lookaheadLabel.setBounds (x0 + colW + 12, 602, colW, 14);
         lookaheadSeg.setBounds (x0 + colW + 12, 618, colW, 22);
@@ -432,7 +432,7 @@ void CompressorMainView::resized()
         outputBar.setBounds (x0 + colW + 12, 676, colW, 40);
     }
 
-    // ---- Sidechain-Leiste ----
+    // ---- Sidechain strip ----
     {
         auto sa = scArea.reduced (10, 0).withTrimmedTop (28).withTrimmedBottom (8);
         auto leftCol = sa.removeFromLeft (184);

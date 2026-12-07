@@ -12,8 +12,8 @@ constexpr ModelProfile kOpto    { Ballistics::OptoTwoStage,     1.5f,  1.0f, 1.5
 constexpr ModelProfile kTube    { Ballistics::ProgramSoft,      1.5f,  1.2f, 2.0f, 12.0f, 0.8f, 1.6f, false };
 constexpr ModelProfile kPwm     { Ballistics::Exponential,      0.25f, 1.0f, 1.0f,  0.0f, 1.0f, 1.0f, true  };
 
-// C¹-stetige, beschränkte Bausteine: innerhalb |x| <= 1 exakt x³ bzw. x²,
-// außerhalb lineare Fortsetzung mit passender Steigung (kein Überschwingen, monoton).
+// C1-continuous, bounded building blocks: exactly x^3 or x^2 for |x| <= 1,
+// linear continuation with matching slope outside (no overshoot, monotonic).
 inline float cubeC1 (float x) noexcept
 {
     const float a = std::abs (x);
@@ -55,19 +55,19 @@ bool hasSaturation (CompressorType type) noexcept
     return type != CompressorType::Digital && type != CompressorType::PWM;
 }
 
-// Koeffizienten (Kalibrierstand v1). Alle Kurven sind streng monoton:
-// minimale Steigung VCA 0.964, FET 0.865, Opto 0.964, Tube 0.905.
+// Coefficients (calibration v1). All curves are strictly monotonic:
+// minimum slope VCA 0.964, FET 0.865, Opto 0.964, Tube 0.905.
 float saturationCurve (CompressorType type, float x) noexcept
 {
     switch (type)
     {
-        case CompressorType::VCA:   // x + k·x³, subtile 3rd-Order-Wärme
+        case CompressorType::VCA:   // x + k*x^3, subtle 3rd-order warmth
             return x - 0.012f * cubeC1 (x);
-        case CompressorType::FET:   // asymmetrisch, negative Halbwelle stärker bearbeitet
+        case CompressorType::FET:   // asymmetric, negative half-wave shaped more strongly
             return x - (x >= 0.0f ? 0.020f : 0.045f) * cubeC1 (x);
-        case CompressorType::Opto:  // sehr sanfte 2nd/3rd Order
+        case CompressorType::Opto:  // very gentle 2nd/3rd order
             return x + 0.006f * squareC1 (x) - 0.008f * cubeC1 (x);
-        case CompressorType::Tube:  // Even-Order-Anteil plus Krümmung
+        case CompressorType::Tube:  // even-order component plus curvature
             return x + 0.025f * squareC1 (x) - 0.015f * cubeC1 (x);
         case CompressorType::Digital:
         case CompressorType::PWM:

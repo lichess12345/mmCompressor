@@ -29,7 +29,7 @@ void setDefault (juce::AudioProcessorValueTreeState& state, const juce::String& 
 const std::vector<FactoryPreset>& factory()
 {
     using namespace params::id;
-    // Typ: 0 Digital, 1 VCA, 2 FET, 3 Opto, 4 Tube, 5 PWM
+    // Type: 0 Digital, 1 VCA, 2 FET, 3 Opto, 4 Tube, 5 PWM
     static const std::vector<FactoryPreset> list {
         { "Init", {} },
         { "Vocal Leveler", { { type, 3 }, { threshold, -24 }, { ratio, 3 }, { knee, 10 }, { attack, 10 }, { release, 300 },
@@ -100,7 +100,7 @@ bool loadUserPreset (juce::AudioProcessorValueTreeState& state, const juce::File
     {
         auto* p = state.getParameter (pid);
         if (p == nullptr) continue;
-        // APVTS speichert pro Parameter ein Kind <PARAM id=".." value=".."/>
+        // The APVTS stores one child <PARAM id=".." value=".."/> per parameter
         const auto child = tree.getChildWithProperty ("id", juce::String (pid));
         if (child.isValid())
             setParam (state, pid, (float) child.getProperty ("value"));

@@ -1,34 +1,34 @@
 #pragma once
-// Gemeinsame DSP-Konventionen (Bauplan v3.4, Abschnitt 3.1).
-// Pegel, Threshold und Gain-Änderungen werden intern in dB geführt:
-// negativer Gain = Absenkung, positiver Gain = Anhebung.
+// Shared DSP conventions (design spec v3.4, section 3.1).
+// Levels, threshold and gain changes are kept in dB internally:
+// negative gain = cut, positive gain = boost.
 
 #include <algorithm>
 #include <cmath>
 
 namespace mmc
 {
-// ---- Verbindliche numerische Konstanten (v3.4) ----
-constexpr float kMinDb         = -160.0f;  // Untergrenze für log10
+// ---- Mandatory numeric constants (v3.4) ----
+constexpr float kMinDb         = -160.0f;  // lower bound for log10
 constexpr float kMinLinear     = 1.0e-8f;  // ≈ -160 dB
-constexpr float kMinTimeMs     = 0.01f;    // kürzeste Attack
+constexpr float kMinTimeMs     = 0.01f;    // shortest attack
 constexpr float kEpsilonKnee   = 1.0e-6f;
 constexpr float kMaxUpwardGain = 18.0f;
 constexpr float kMinRatio      = 1.0f;
 constexpr float kMaxRatio      = 20.0f;
 
-// ---- Weitere Konstanten dieser Implementierung ----
-constexpr float kMaxDb                  = 120.0f; // obere Klemme (Inf-Schutz)
-constexpr float kMaxKneeDb              = 48.0f;  // effektive Knee-Breite nach Modell-Mapping
-constexpr float kRmsTimeMs              = 10.0f;  // RMS-Zeitkonstante (5.1)
-constexpr float kFeedbackMaxStepDb48k   = 1.0f;   // Feed-Back-Stabilitätslimit: dB pro Sample bei 48 kHz
+// ---- Further constants of this implementation ----
+constexpr float kMaxDb                  = 120.0f; // upper clamp (Inf guard)
+constexpr float kMaxKneeDb              = 48.0f;  // effective knee width after model mapping
+constexpr float kRmsTimeMs              = 10.0f;  // RMS time constant (5.1)
+constexpr float kFeedbackMaxStepDb48k   = 1.0f;   // Feed-Back stability limit: dB per sample at 48 kHz
 constexpr float kAutoGainMaxBoostDb     = 18.0f;
 constexpr float kAutoGainMaxCutDb       = -12.0f;
 constexpr float kAutoGainFreezeDb       = -50.0f;
-constexpr float kTransitionMs           = 10.0f;  // Crossfade diskreter Wechsel (5–20 ms)
-constexpr float kOversamplingFadeMs     = 12.0f;  // Crossfade Oversampling-Wechsel (8–16 ms)
-constexpr float kFlagFadeMs             = 10.0f;  // Diff / SC Listen / Auto-Gain an/aus
-constexpr float kParamSmoothMs          = 20.0f;  // kontinuierliche Parameter
+constexpr float kTransitionMs           = 10.0f;  // crossfade for discrete changes (5-20 ms)
+constexpr float kOversamplingFadeMs     = 12.0f;  // crossfade for oversampling changes (8-16 ms)
+constexpr float kFlagFadeMs             = 10.0f;  // Diff / SC Listen / auto gain on/off
+constexpr float kParamSmoothMs          = 20.0f;  // continuous parameters
 constexpr int   kMaxChannels            = 2;
 
 // Look-ahead choices (ms), index = parameter value. The largest one is always part of the
@@ -51,7 +51,7 @@ inline float sanitize (float v, float fallback = 0.0f) noexcept
     return std::isfinite (v) ? v : fallback;
 }
 
-// Linear -> dB, abgesichert gegen 0, NaN und Inf.
+// Linear -> dB, guarded against 0, NaN and Inf.
 inline float linToDb (float linear) noexcept
 {
     const float a = std::abs (linear);
@@ -60,7 +60,7 @@ inline float linToDb (float linear) noexcept
     return std::clamp (20.0f * std::log10 (a), kMinDb, kMaxDb);
 }
 
-// dB -> Linear. NaN wird neutral (0 dB) behandelt, Inf geklemmt.
+// dB -> linear. NaN is treated as neutral (0 dB), Inf is clamped.
 inline float dbToLin (float db) noexcept
 {
     if (std::isnan (db)) return 1.0f;
@@ -68,7 +68,7 @@ inline float dbToLin (float db) noexcept
     return std::pow (10.0f, db / 20.0f);
 }
 
-// Zeitkoeffizient einer One-Pole-Glättung (5.2): y = c*y + (1-c)*x
+// Time coefficient of a one-pole smoother (5.2): y = c*y + (1-c)*x
 inline float makeCoeff (float timeMs, float sampleRate) noexcept
 {
     const float t  = std::max (sanitize (timeMs, kMinTimeMs), kMinTimeMs) * 0.001f;
@@ -80,7 +80,7 @@ inline float lerp (float a, float b, float t) noexcept { return a + t * (b - a);
 
 inline float flushDenormal (float x) noexcept { return std::abs (x) < 1.0e-20f ? 0.0f : x; }
 
-// Gemischte Größe in [0,1] aus einem logarithmischen Bereich (für Modellprofile)
+// Normalised value in [0,1] from a logarithmic range (for model profiles)
 inline float logNorm (float v, float lo, float hi) noexcept
 {
     v = std::clamp (sanitize (v, lo), lo, hi);

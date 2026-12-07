@@ -1,7 +1,7 @@
 #pragma once
-// Editor im Suite-Layout von Clarity-XL: Kopfzeile mit Presets und Typ-Reitern, Zentraldisplay,
-// Meterleiste, rechtes Panel (MONITOR / DYNAMICS / ADVANCED / VOLUME), Sidechain-Leiste unten.
-// Skaliert mit festem Seitenverhältnis (Basis 1060 x 740).
+// Editor in the Clarity-XL suite layout: header with presets and model tabs, central display,
+// meter strip, right panel (MONITOR / DYNAMICS / ADVANCED / VOLUME), sidechain strip at the bottom.
+// Scales with a fixed aspect ratio (base 1060 x 740).
 
 #include "GuiComponents.h"
 #include "PluginProcessor.h"
@@ -29,7 +29,7 @@ private:
     mmc::gui::StudioLookAndFeel lnf;
     juce::TooltipWindow tooltips { this, 600 };
 
-    // Kopfzeile
+    // Header
     juce::TextButton prevBtn { "<" }, nextBtn { ">" }, presetBtn { "Init" }, saveBtn { "SAVE" };
     mmc::gui::ChoiceSegment typeTabs;
     juce::ComboBox osBox;
@@ -37,11 +37,11 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> osAtt;
     juce::TextButton aBtn { "A" }, bBtn { "B" }, copyBtn { "A>B" };
 
-    // Mitte
+    // Centre
     mmc::gui::CompressorDisplay display;
     mmc::gui::MeterStrip meters;
 
-    // Rechtes Panel
+    // Right panel
     juce::TextButton diffBtn { juce::String (juce::CharPointer_UTF8 ("\xce\x94 Delta")) }, listenBtn { "SC Listen" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> diffAtt, listenAtt;
     mmc::gui::ChoiceSegment directionSeg, topologySeg, stereoSeg, msTargetSeg, lookaheadSeg;
@@ -52,7 +52,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoGainAtt;
     mmc::gui::ChoiceSegment agSpeedSeg;
 
-    // Sidechain-Leiste
+    // Sidechain strip
     mmc::gui::ChoiceSegment scSourceSeg;
     mmc::gui::Bar midQBar;
     mmc::gui::DetectorEqView eqView;

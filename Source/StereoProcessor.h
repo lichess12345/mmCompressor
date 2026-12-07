@@ -1,5 +1,5 @@
 #pragma once
-// Classic L/R, M/S-Matrix, Side-HPF sowie Mono/Stereo-Routing (Bauplan v3.4, 9).
+// Classic L/R, M/S matrix, side HPF and mono/stereo routing (design spec v3.4, 9).
 
 #include "DspCommon.h"
 #include "SidechainEQ.h"
@@ -18,10 +18,10 @@ inline void decodeMS (float mid, float side, float& l, float& r) noexcept
     r = mid - side;
 }
 
-// Mono->Stereo: verarbeitetes Mono-Signal identisch auf L und R
+// Mono -> stereo: processed mono signal identical on L and R
 void upmixMonoToStereo (float* const* channels, int numSamples) noexcept;
 
-// Stereo->Mono: 0,5·(L+R) nach der Verarbeitung, Ergebnis in Kanal 0
+// Stereo -> mono: 0.5*(L+R) after processing, result in channel 0
 void downmixStereoToMono (float* const* channels, int numSamples) noexcept;
 
 class StereoProcessor
@@ -30,13 +30,13 @@ public:
     void prepare (double sampleRate) noexcept;
     void reset() noexcept { sideHpf.reset(); }
 
-    // Elliptical Side-HPF: 2-Pol-Butterworth, 12 dB/Okt., 20–300 Hz (blockweise)
+    // Elliptical side HPF: 2-pole Butterworth, 12 dB/oct, 20-300 Hz (per block)
     void setSideHpf (float freqHz) noexcept;
 
-    // In-place: L/R -> M/S inkl. Side-HPF (nur Side, vor der Kompression)
+    // In place: L/R -> M/S including the side HPF (side only, before compression)
     void encode (float* left, float* right, int numSamples) noexcept;
 
-    // In-place: M/S -> L/R
+    // In place: M/S -> L/R
     static void decode (float* mid, float* side, int numSamples) noexcept;
 
 private:

@@ -1,13 +1,13 @@
 #pragma once
-// Die sechs Kompressormodelle: Ballistik, Kennlinienformung und Sättigung (Bauplan v3.4, 5.3, 6, 6.1).
+// The six compressor models: ballistics, curve shaping and saturation (design spec v3.4, 5.3, 6, 6.1).
 //
-// Modellprofil v1 (dokumentierte Entscheidung zu Abschnitt 17 "Knee / Curve Trim"):
-//   effektive Knee-Breite = knee * kneeScale + kneeOffsetDb  (geklemmt auf 0..48 dB)
-//   Digital, VCA, PWM: Knee = Reglerwert
-//   FET:  Knee + 4 dB      -> progressiver Ratio-Einsatz
-//   Opto: Knee * 1.5 + 6 dB -> breites Soft-Knee
-//   Tube: Knee * 2 + 12 dB  -> kontinuierlich gekrümmte Kennlinie, Ratio steigt mit dem Pegel
-// Die quadratische Knee bleibt in jedem Fall C¹-stetig.
+// Model profile v1 (documented decision on section 17 "Knee / Curve Trim"):
+// effective knee width = knee * kneeScale + kneeOffsetDb  (clamped to 0..48 dB)
+// Digital, VCA, PWM: knee = control value
+// FET:  knee + 4 dB      -> progressive onset of the ratio
+// Opto: knee * 1.5 + 6 dB -> wide soft knee
+// Tube: knee * 2 + 12 dB  -> continuously curved characteristic, ratio rises with level
+// The quadratic knee stays C1-continuous in every case.
 
 #include "DspCommon.h"
 
@@ -16,21 +16,21 @@ namespace mmc::models
 enum class Ballistics
 {
     Exponential,       // Digital, PWM
-    LinearRelease,     // VCA: Release mit konstanter dB-Rate
-    ProgramDependent,  // FET: Release passt sich der Signaldauer an
-    ProgramSoft,       // Tube / Vari-Mu: sanfter, programmabhängig
-    OptoTwoStage       // Opto: S-Kurven-Attack, zweistufige Release
+    LinearRelease,     // VCA: release at a constant dB rate
+    ProgramDependent,  // FET: release adapts to the signal duration
+    ProgramSoft,       // Tube / Vari-Mu: softer, program dependent
+    OptoTwoStage       // Opto: S-curve attack, two-stage release
 };
 
 struct ModelProfile
 {
     Ballistics ballistics;
-    float attackScale;     // Faktor auf den Attack-Regler
-    float releaseScale;    // Faktor auf den Release-Regler
+    float attackScale;     // factor on the attack control
+    float releaseScale;    // factor on the release control
     float kneeScale;
     float kneeOffsetDb;
-    float programFastScale; // Programmabhängig: Release-Faktor bei kurzen Transienten
-    float programSlowScale; // Programmabhängig: Release-Faktor bei Dauersignal
+    float programFastScale; // program dependent: release factor for short transients
+    float programSlowScale; // program dependent: release factor for sustained signals
     bool lookahead;         // look-ahead available (fast, clean detectors); off for Opto and Tube,
                             // whose character comes from letting the first transient through
 };
@@ -43,18 +43,18 @@ bool hasSaturation (CompressorType type) noexcept;
 
 inline bool supportsLookahead (CompressorType type) noexcept { return profile (type).lookahead; }
 
-// Statische Sättigungskennlinie (ohne DC-Behandlung). Für Digital/PWM: identity(x).
+// Static saturation curve (without DC handling). Digital/PWM: identity(x).
 float saturationCurve (CompressorType type, float x) noexcept;
 
-// Opto: Zeiten der zweistufigen Release (dokumentierte Entscheidung zu Abschnitt 17)
-//   schneller Anteil 30..50 ms, Tail 300..800 ms, beide logarithmisch aus dem Release-Regler;
-//   Gewichtung 60 % schnell / 40 % Tail.
+// Opto: times of the two-stage release (documented decision on section 17)
+// fast part 30..50 ms, tail 300..800 ms, both mapped logarithmically from the release control;
+// weighting 60 % fast / 40 % tail.
 constexpr float kOptoFastWeight = 0.6f;
 float optoFastMs (float releaseMs) noexcept;
 float optoSlowMs (float releaseMs) noexcept;
 
-// Sättigung inklusive DC-Kontrolle: Der DC-Blocker (5 Hz) wirkt nur auf die Differenz
-// sat(x) - x, also nur auf die erzeugten Obertöne. Das unverzerrte Signal bleibt unberührt.
+// Saturation including DC control: the DC blocker (5 Hz) acts only on the difference
+// sat(x) - x, i.e. only on the generated harmonics. The undistorted signal stays untouched.
 class SaturationStage
 {
 public:

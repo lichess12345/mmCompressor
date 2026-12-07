@@ -1,10 +1,10 @@
 #include <complex>
-// Testprogramm (Bauplan v3.4, 15): Formeln, Soft-Knee C¹, Detektor, M/S, Sättigung, Latenz,
-// Diff-Nulltest, Kanäle, Sidechain, Übergänge, Robustheit, Realtime-Allokationen, State-Roundtrip.
+// Test program (design spec v3.4, 15): formulas, soft knee C1, detector, M/S, saturation, latency,
+// diff null test, channels, sidechain, transitions, look-ahead, robustness, real-time allocations, state roundtrip.
 //
-//   MMCTests                 alle Tests
-//   MMCTests --bench         CPU-Messung
-//   MMCTests --snapshot f.png  Editor als PNG rendern
+// MMCTests                 all tests
+// MMCTests --bench         CPU measurement
+// MMCTests --snapshot f.png  render the editor as PNG
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
@@ -25,7 +25,7 @@
 #include "StereoProcessor.h"
 
 // =============================================================================================
-// Allokationszähler (global ersetzter operator new), aktiv nur im markierten Thread-Abschnitt
+// Allocation counter (globally replaced operator new), active only in the marked thread section
 static thread_local bool tTrack = false;
 static std::atomic<long> gAllocs { 0 };
 
@@ -107,7 +107,7 @@ static mmc::ParameterSnapshot neutral()
     return s;
 }
 
-// Verarbeitet io in Blöcken; io wird auf max(numIn,numOut) Kanäle erweitert
+// Processes io in blocks; io is extended to max(numIn,numOut) channels
 static Buffers run (mmc::MultiModeCompressorDSP& dsp, const mmc::ParameterSnapshot& s, Buffers io, int numIn, int numOut,
                     const Buffers* sc = nullptr, int block = 256, std::function<int()> blockGen = {})
 {
@@ -138,13 +138,13 @@ static void testGainComputer()
     // Upward (3.3)
     check (std::abs (upwardGainDb (-40.0f, -18.0f, 2.0f, 0.0f, -60.0f) - 11.0f) < 1e-5f, "Upward -40/-18/2:1 = +11 dB");
     check (upwardGainDb (-10.0f, -18.0f, 2.0f, 0.0f, -60.0f) == 0.0f, "Upward ueber Threshold = 0");
-    // Floor-Klemmung
+    // floor clamp
     const float atFloor = upwardGainDb (-50.0f, -30.0f, 2.0f, 0.0f, -50.0f);
     check (std::abs (atFloor - 10.0f) < 1e-5f && upwardGainDb (-80.0f, -30.0f, 2.0f, 0.0f, -50.0f) == atFloor, "Floor-Klemmung");
-    // +18-dB-Limit
+    // +18 dB limit
     check (upwardGainDb (-160.0f, 0.0f, 20.0f, 0.0f, -80.0f) == mmc::kMaxUpwardGain, "Upward-Limit +18 dB");
 
-    // Dual: exakt 0 am Threshold
+    // Dual: exactly 0 at the threshold
     for (float k : { 0.0f, 6.0f, 24.0f, 48.0f })
         for (float r : { 1.0f, 1.5f, 4.0f, 20.0f })
             for (float t : { -60.0f, -18.0f, 0.0f })
@@ -153,20 +153,20 @@ static void testGainComputer()
                 check (computeGainDb (t, p) == 0.0f, "Dual gainDb(threshold) == 0 (K=" + juce::String (k) + " R=" + juce::String (r) + ")");
             }
 
-    // Dual mit eigener Upward-Ratio: unten 2:1 (+10 dB bei -20 dB unter Threshold), oben 4:1 (-7.5 dB bei +10 dB)
+    // Dual with its own upward ratio: below 2:1 (+10 dB at -20 dB below threshold), above 4:1 (-7.5 dB at +10 dB)
     {
         CurveParams p { -20.0f, 4.0f, 0.0f, -80.0f, mmc::Direction::Dual, 2.0f };
         check (std::abs (computeGainDb (-40.0f, p) - 10.0f) < 1e-4f, "Dual: Upward-Zweig nutzt upwardRatio (" + juce::String (computeGainDb (-40.0f, p)) + ")");
         check (std::abs (computeGainDb (-10.0f, p) + 7.5f) < 1e-4f, "Dual: Downward-Zweig nutzt ratio (" + juce::String (computeGainDb (-10.0f, p)) + ")");
     }
 
-    // UP: der Upward-Regler (upwardRatio) bestimmt das Anheben, nicht ratio
+    // UP: the upward control (upwardRatio) sets the boost, not ratio
     {
         CurveParams p { -20.0f, 4.0f, 0.0f, -80.0f, mmc::Direction::Up, 2.0f };
         check (std::abs (computeGainDb (-40.0f, p) - 10.0f) < 1e-4f, "UP: Anheben nutzt upwardRatio (" + juce::String (computeGainDb (-40.0f, p)) + ")");
     }
 
-    // Ratio 1:1 neutral überall
+    // Ratio 1:1 is neutral everywhere
     bool neutralOk = true;
     for (auto dir : { mmc::Direction::Down, mmc::Direction::Up, mmc::Direction::Dual })
         for (float k : { 0.0f, 6.0f, 48.0f })
@@ -174,7 +174,7 @@ static void testGainComputer()
                 neutralOk &= computeGainDb (in, { -18.0f, 1.0f, k, -60.0f, dir }) == 0.0f;
     check (neutralOk, "Ratio 1:1 -> 0 dB im gesamten Pegelbereich");
 
-    // K = 0 entspricht exakt Hard-Knee
+    // K = 0 equals the hard knee exactly
     bool hardOk = true;
     for (float in = -100.0f; in <= 20.0f; in += 0.37f)
     {
@@ -186,7 +186,7 @@ static void testGainComputer()
     }
     check (hardOk, "K=0 == Hard-Knee-Formel (Down und Up)");
 
-    // Monotone Ausgangskennlinie, korrekte Vorzeichen
+    // Monotonic output curve, correct signs
     bool mono = true, signs = true;
     for (auto dir : { mmc::Direction::Down, mmc::Direction::Up, mmc::Direction::Dual })
         for (float k : { 0.0f, 6.0f, 24.0f, 48.0f })
@@ -236,7 +236,7 @@ static void testSoftKneeC1()
                     const float dL = (f (edge) - f (edge - h)) / h;
                     const float dR = (f (edge + h) - f (edge)) / h;
                     const float m = std::abs (up ? 1.0f - 1.0f / r : 1.0f / r - 1.0f);
-                    const float curvature = m * h / K;  // erwarteter Fehler einseitiger Differenzen
+                    const float curvature = m * h / K;  // expected error of one-sided differences
                     worstValue = std::max (worstValue, std::abs (vL - vR));
                     worstSlope = std::max (worstSlope, std::abs (dL - dR) - curvature);
                 }
@@ -244,7 +244,7 @@ static void testSoftKneeC1()
     check (worstValue < 1e-3f, "Knee-Rand wertstetig");
     check (worstSlope < 2e-3f, "Knee-Rand ableitungsstetig (C1)");
 
-    // Dual: Ableitung links/rechts am Threshold gleich
+    // Dual: left/right derivative equal at the threshold
     for (float K : { 0.0f, 6.0f, 24.0f })
     {
         CurveParams p { -20.0f, 4.0f, K, -80.0f, mmc::Direction::Dual };
@@ -294,7 +294,7 @@ static void testDetector()
         for (int i = 0; i < sr; ++i) ok &= std::isfinite (d.process (1e-30f * (float) (i % 7), 0.5f));
         check (ok && d.getEnvelopeDb() <= mmc::kMinDb + 1.0f, "Denormal-Eingaben -> kMinDb, endlich");
     }
-    // Alle Modelle: endlich und reagieren
+    // All models: finite and responding
     for (int t = 0; t < mmc::kNumTypes; ++t)
     {
         mmc::LevelDetector d;
@@ -377,7 +377,7 @@ static void testLatencyNullMix()
         info ("OS " + juce::String (1 << os) + "x: gemeldete Latenz " + juce::String (L) + ", Impuls-Peak bei +" + juce::String (arg - 1000));
         check (arg - 1000 == L, "Latenz korrekt gemeldet (OS " + juce::String (1 << os) + "x)");
 
-        // Diff-Nulltest bei 0 dB Gain-Änderung (Digital, Ratio 1:1)
+        // Diff null test at 0 dB gain change (Digital, ratio 1:1)
         for (int t : { 0, 5 })
         {
             mmc::MultiModeCompressorDSP d2;
@@ -386,7 +386,7 @@ static void testLatencyNullMix()
             sd.type = t;
             sd.oversampling = os;
             sd.diff = true;
-            // Programm�hnliches Signal im H�rbereich (Oversampling filtert per Design oberhalb 0,42�fs)
+            // Program-like signal in the audible range (oversampling filters above 0.42 fs by design)
             auto a = sine (n, 1000.0f, 0.4f), b = sine (n, 5000.0f, 0.1f), c = sine (n, 15000.0f, 0.05f, kSr, 0.3f);
             const auto lo = sine (n, 63.0f, 0.3f, kSr, 1.0f);
             for (int i = 0; i < n; ++i) c[(size_t) i] += lo[(size_t) i];
@@ -398,7 +398,7 @@ static void testLatencyNullMix()
         }
     }
 
-    // 0 % Wet: exakt Dry (auch bei starker Kompression und Saettigung)
+    // 0 % wet: exactly dry (even with heavy compression and saturation)
     {
         mmc::MultiModeCompressorDSP dsp;
         dsp.prepare (kSr, 512);
@@ -412,7 +412,7 @@ static void testLatencyNullMix()
         for (int i = L; i < n; ++i) worst = std::max (worst, std::abs (out[0][(size_t) i] - x[(size_t) (i - L)]));
         check (worst == 0.0f, "0 % Wet = exakt verzoegertes Dry (max. Abweichung " + juce::String (worst) + ")");
     }
-    // 100 % Wet, neutral, OS off: exakt verzögerter Eingang
+    // 100 % wet, neutral, OS off: exactly the delayed input
     {
         mmc::MultiModeCompressorDSP dsp;
         dsp.prepare (kSr, 512);
@@ -452,7 +452,7 @@ static void testChannelsAndLevels()
         check (worst < 1e-6f, juce::String (cfg.in) + "->" + juce::String (cfg.out) + " Routing korrekt (" + juce::String (worst) + ")");
     }
 
-    // M/S mit identischem L=R (Side = 0) bleibt neutral
+    // M/S with identical L=R (side = 0) stays neutral
     {
         mmc::MultiModeCompressorDSP dsp;
         dsp.prepare (kSr, 512);
@@ -465,7 +465,7 @@ static void testChannelsAndLevels()
         check (worst < 1e-6f, "M/S-Modus neutral bei Mono-Material (" + juce::String (worst) + ")");
     }
 
-    // Downward-Pegel: Sinus -6 dBFS, Thr -18, 4:1, Hard-Knee -> Ausgang ~ -15 dBFS
+    // Downward level: sine -6 dBFS, thr -18, 4:1, hard knee -> output ~ -15 dBFS
     {
         mmc::MultiModeCompressorDSP dsp;
         dsp.prepare (kSr, 512);
@@ -476,7 +476,7 @@ static void testChannelsAndLevels()
         info ("Downward: Ausgangspeak " + juce::String (p, 2) + " dBFS (Soll -15.0)");
         check (std::abs (p - (-15.0f)) < 0.5f, "Downward-Kompressionspegel");
     }
-    // Upward: Sinus -26 dBFS, Thr -18, 2:1, Floor -60 -> +4 dB
+    // Upward: sine -26 dBFS, thr -18, 2:1, floor -60 -> +4 dB
     {
         mmc::MultiModeCompressorDSP dsp;
         dsp.prepare (kSr, 512);
@@ -488,7 +488,7 @@ static void testChannelsAndLevels()
         info ("Upward: Ausgangspeak " + juce::String (p, 2) + " dBFS (Soll -22.0)");
         check (std::abs (p - (-22.0f)) < 0.5f, "Upward-Kompressionspegel");
     }
-    // Alle Modelle x Richtungen x Topologien: endlich, Downward reduziert
+    // All models x directions x topologies: finite, downward reduces
     for (int t = 0; t < mmc::kNumTypes; ++t)
         for (int dir = 0; dir < 3; ++dir)
             for (int topo = 0; topo < 2; ++topo)
@@ -565,9 +565,9 @@ static void testSidechain()
 static void testMidSideTarget()
 {
     section ("M/S-Ziel und Side-Threshold");
-    // Upward-Regler im UP-Modus im Signalweg: 1:1 = keine Wirkung, 4:1 = deutliches Anheben
+    // Upward control in UP mode in the signal path: 1:1 = no effect, 4:1 = clear boost
     {
-        const auto q = sine ((int) kSr, 440.0f, 0.02f);   // ca. -37 dBFS RMS, unter dem Threshold
+        const auto q = sine ((int) kSr, 440.0f, 0.02f);   // about -37 dBFS RMS, below the threshold
         auto up = neutral();
         up.direction = 1; up.threshold = -20.0f; up.ratio = 4.0f; up.knee = 0.0f; up.upwardFloor = -80.0f;
         auto level = [&] (float upRatio)
@@ -590,7 +590,7 @@ static void testMidSideTarget()
     auto base = neutral();
     base.ratio = 4.0f; base.threshold = -30.0f; base.knee = 0.0f; base.stereoMode = 1;
 
-    // Pegeländerung (dB) im eingeschwungenen Teil, linker Kanal
+    // Level change (dB) in the settled part, left channel
     auto change = [&] (const mmc::ParameterSnapshot& s, const Buffers& in)
     {
         mmc::MultiModeCompressorDSP dsp;
@@ -622,7 +622,7 @@ static void testMidSideTarget()
     check (sideBoth < -6.0f && std::abs (sideOnlyTarget - sideBoth) < 0.1f, "Side wird bei M+S und Ziel SIDE gleich komprimiert");
     check (sideOffset12 > sideBoth + 5.0f, "Side-Threshold +12 dB komprimiert die Side weniger");
 
-    // Mischsignal (Side 12 dB leiser) mit Auto-Gain: die M/S-Balance darf sich nicht verschieben
+    // Mixed signal (side 12 dB quieter) with auto gain: the M/S balance must not shift
     {
         const int n2 = (int) kSr * 4;
         const auto m = sine (n2, 220.0f, 0.5f), sd = sine (n2, 330.0f, 0.125f);
@@ -649,7 +649,7 @@ static void testMidSideTarget()
         check (std::abs (dm - ds) < 0.5f, "M+S ungelinkt + Auto-Gain: M/S-Balance bleibt erhalten");
     }
 
-    // Side mit Bass unter dem Side-HPF + Auto-Gain: Auto-Gain darf den gefilterten Bass nicht "zurückholen"
+    // Side with bass below the side HPF + auto gain: auto gain must not "bring back" the filtered bass
     {
         const int n2 = (int) kSr * 4;
         const auto m = sine (n2, 220.0f, 0.5f), sb = sine (n2, 50.0f, 0.3f), sh = sine (n2, 1000.0f, 0.03f);
@@ -672,7 +672,7 @@ static void testMidSideTarget()
     }
 }
 
-// Diagnose: Einstellung aus dem Bitwig-Screenshot, was hört man bei Normal / Delta / SC Listen (Mid und Side getrennt)
+// Diagnosis: setting from the Bitwig screenshot, what is heard in Normal / Delta / SC Listen (mid and side separately)
 static void userDiag()
 {
     const int n = (int) kSr * 6;
@@ -709,7 +709,7 @@ static void userDiag()
         }
 }
 
-// Diagnose 2: Rauschen mit Hüllkurve (Programmmaterial-ähnlich), alle Kombinationen inkl. Auto-Gain
+// Diagnosis 2: noise with an envelope (program-like), all combinations incl. auto gain
 static void msDiag2()
 {
     const int n = (int) kSr * 6;
@@ -719,7 +719,7 @@ static void msDiag2()
     float lpM = 0.0f, lpS = 0.0f;
     for (int i = 0; i < n; ++i)
     {
-        // Mid: Kick-artige Hüllkurve (4 Hz) auf tiefpassgefiltertem Rauschen, Side 10 dB leiser, eigene Hüllkurve
+        // Mid: kick-like envelope (4 Hz) on low-passed noise, side 10 dB quieter with its own envelope
         const float envM = 0.15f + 0.85f * std::exp (-(float) (i % 12000) / 1500.0f);
         const float envS = 0.3f + 0.7f * std::exp (-(float) ((i + 5000) % 18000) / 4000.0f);
         lpM += 0.2f * (nd (rng) - lpM); lpS += 0.5f * (nd (rng) - lpS);
@@ -751,11 +751,11 @@ static void msDiag2()
                 }
 }
 
-// Diagnose: Mid/Side-Balance nach der Verarbeitung für alle Kombinationen
+// Diagnosis: mid/side balance after processing for all combinations
 static void msDiag()
 {
     const int n = (int) kSr * 2;
-    const auto m = sine (n, 220.0f, 0.5f), s = sine (n, 330.0f, 0.125f);  // Side 12 dB leiser als Mid
+    const auto m = sine (n, 220.0f, 0.5f), s = sine (n, 330.0f, 0.125f);  // side 12 dB quieter than mid
     std::vector<float> l ((size_t) n), r ((size_t) n);
     for (size_t i = 0; i < (size_t) n; ++i) { l[i] = m[i] + s[i]; r[i] = m[i] - s[i]; }
     std::printf ("dir target link side-HPF |  Mid dB  Side dB  (Aenderung ggue. Eingang)\n");
@@ -824,12 +824,12 @@ static void testTransitions()
         dsp.process (seq[(size_t) idx], ch, 2, 2, nullptr, 0, len);
         ++step;
     }
-    // Diff/SC-Listen-Abschnitte erzeugen andere Signale; geprüft wird bis zum Ende der Oversampling-Wechsel
+    // Diff/SC Listen sections produce different signals; checked up to the end of the oversampling and look-ahead changes
     const int checkEnd = (int) ((seq.size() - 3) * kSr * 0.1);
     std::vector<float> part (io[0].begin() + (long) (kSr / 2), io[0].begin() + checkEnd);
     worstAfterSwitch = maxSecondDiff (part, 0);
-    // Pegelbezogen: ein Wechsel darf den Pegel ändern (z. B. Downward -> Upward), aber im
-    // Übergangsfenster keine größere Krümmung erzeugen als der stationäre Zustand davor/danach.
+    // Level related: a change may alter the level (e.g. downward -> upward), but in the
+    // transition window it must not create more curvature than the steady state before/after.
     const int segLen = (int) (kSr * 0.1);
     auto range = [&] (int from, int to) { return std::vector<float> (io[0].begin() + (long) from, io[0].begin() + (long) to); };
     float worstRatio = 0.0f;
@@ -1071,7 +1071,7 @@ static void testRealtime()
     section ("Realtime (Allokationen im Audio-Pfad)");
     mmc::MultiModeCompressorDSP dsp;
     dsp.prepare (kSr, 512);
-    const int n = 2048;  // groesster Testblock: 300 + 5 * 211 = 1355
+    const int n = 2048;  // largest test block: 300 + 5 * 211 = 1355
     Buffers io { noise (n, 0.5f), noise (n, 0.5f, 2) };
     Buffers sc { noise (n, 0.5f, 3), noise (n, 0.5f, 4) };
     float* ch[2] = { io[0].data(), io[1].data() };
@@ -1088,7 +1088,7 @@ static void testRealtime()
                     s.type = t; s.oversampling = os; s.stereoMode = ms; s.scSource = src; s.direction = (t + os) % 3;
                     s.topology = ms; s.autoGainEnabled = true; s.diff = (t == 2); s.lookahead = (t + os) % mmc::kNumLookahead;
                     for (int k = 0; k < 6; ++k)
-                        dsp.process (s, ch, 2, 2, scp, 2, 300 + k * 211);  // inkl. Bloecke > maxBlock (Chunking)
+                        dsp.process (s, ch, 2, 2, scp, 2, 300 + k * 211);  // incl. blocks > maxBlock (chunking)
                 }
     tTrack = false;
     const long dspAllocs = gAllocs.load() - before;
@@ -1113,7 +1113,7 @@ static void testRealtime()
     check (procAllocs == 0, "Prozessor: " + juce::String (procAllocs) + " Allokationen in processBlock()");
 }
 
-// Editor-Ebene: Knopf im Editor klicken -> Parameter -> Prozessor -> Audio
+// Editor level: click a button in the editor -> parameter -> processor -> audio
 static juce::TextButton* findButton (juce::Component& root, const juce::String& textPart)
 {
     for (auto* c : root.getChildren())
@@ -1145,7 +1145,7 @@ static void testEditorButtons()
     check (delta != nullptr && listen != nullptr, "Delta- und SC-Listen-Knopf im Editor gefunden");
     if (delta == nullptr || listen == nullptr) return;
 
-    // Audio: 1 s Sinus -6 dBFS, Ausgangs-RMS der zweiten Hälfte
+    // Audio: 1 s sine -6 dBFS, output RMS of the second half
     auto render = [&]
     {
         const auto x = sine ((int) kSr, 1000.0f, 0.5f);
@@ -1184,7 +1184,7 @@ static void testEditorButtons()
     check (std::abs (withDelta - normal) > 3.0f, "Delta veraendert das Audio hoerbar");
     check (std::abs (withListen - normal) > 3.0f, "SC Listen veraendert das Audio hoerbar");
 
-    // Delta mit Auto-Gain: muss genauso laut sein wie ohne (Delta liegt vor Auto-Gain)
+    // Delta with auto gain: must be as loud as without (delta is taken before auto gain)
     {
         const auto x = sine ((int) kSr * 2, 1000.0f, 0.5f);
         auto deltaLevel = [&] (bool ag)
@@ -1201,7 +1201,7 @@ static void testEditorButtons()
         check (std::abs (dOn - dOff) < 0.1f && dOff > -20.0f, "Delta ist mit Auto-Gain genauso hoerbar");
     }
 
-    // SC Listen bei M/S, Ziel SIDE: nur die Side ist zu hoeren, Mid bleibt stumm
+    // SC Listen with M/S, target SIDE: only the side is heard, mid stays silent
     {
         const int n = (int) kSr;
         const auto m = sine (n, 220.0f, 0.5f), sd = sine (n, 330.0f, 0.1f);
@@ -1221,7 +1221,7 @@ static void testEditorButtons()
 }
 
 // ---------------------------------------------------------------------------------------------
-// Prozessor-Ebene mit echtem Sidechain-Bus (4 Eingangskanäle: Main L/R + SC L/R)
+// Processor level with a real sidechain bus (4 input channels: main L/R + SC L/R)
 struct ProcRig
 {
     MultiModeCompressorProcessor proc;
@@ -1239,10 +1239,10 @@ struct ProcRig
     {
         if (auto* p = proc.getState().getParameter (pid)) p->setValueNotifyingHost (p->convertTo0to1 (v));
     }
-    // main/sc: je 2 Kanäle (sc darf leer sein). Liefert Ausgang L/R.
+    // main/sc: 2 channels each (sc may be empty). Returns output L/R.
     Buffers render (const Buffers& main, const Buffers& sc, std::vector<float>* agDb = nullptr)
     {
-        const int n = (int) main[0].size() / 512 * 512;   // nur volle Blöcke (Rest bleibt stumm)
+        const int n = (int) main[0].size() / 512 * 512;   // full blocks only (the rest stays silent)
         Buffers out (2, std::vector<float> (main[0].size(), 0.0f));
         juce::AudioBuffer<float> buf (proc.getTotalNumInputChannels(), 512);
         for (int pos = 0; pos + 512 <= n; pos += 512)
@@ -1262,14 +1262,14 @@ struct ProcRig
 static void testAutoGainVerify()
 {
     section ("Auto-Gain Verifikation (Prozessor)");
-    const int n = 512 * 375;   // ca. 4 s, volle 512er-Blöcke
+    const int n = 512 * 375;   // about 4 s, full 512-sample blocks
     using namespace mmc::params;
     auto base = [] (ProcRig& r)
     {
         r.set (id::type, 0.0f); r.set (id::oversampling, 0.0f); r.set (id::knee, 0.0f); r.set (id::attack, 5.0f); r.set (id::release, 80.0f);
     };
 
-    // 1) Pegelangleich je Tempo: -6 dBFS Sinus, Thr -20, 4:1 -> ca. 10 dB GR -> Auto-Gain gleicht aus
+    // 1) Level matching per speed: -6 dBFS sine, thr -20, 4:1 -> about 10 dB GR -> auto gain compensates
     const auto x = sine (n, 1000.0f, 0.5f);
     const float inDb = rmsDb (x, n * 3 / 4, n);
     float lvl[3], early[3];
@@ -1279,7 +1279,7 @@ static void testAutoGainVerify()
         base (r); r.set (id::threshold, -20.0f); r.set (id::ratio, 4.0f); r.set (id::autoGainEnabled, 1.0f); r.set (id::autoGainSpeed, (float) sp);
         const auto out = r.render ({ x, x }, {});
         lvl[sp] = rmsDb (out[0], n * 3 / 4, n) - inDb;
-        early[sp] = rmsDb (out[0], (int) (0.25 * kSr), (int) (0.35 * kSr)) - inDb;  // nach 250-350 ms
+        early[sp] = rmsDb (out[0], (int) (0.25 * kSr), (int) (0.35 * kSr)) - inDb;  // after 250-350 ms
     }
     ProcRig off; base (off); off.set (id::threshold, -20.0f); off.set (id::ratio, 4.0f);
     const auto outOff = off.render ({ x, x }, {});
@@ -1292,7 +1292,7 @@ static void testAutoGainVerify()
     check (std::abs (lvl[2]) < 1.0f, "Auto-Gain Slow gleicht nach 3 s an (+-1 dB)");
     check (std::abs (early[0]) < std::abs (early[1]) && std::abs (early[1]) < std::abs (early[2]), "Fast reagiert schneller als Med, Med schneller als Slow");
 
-    // 2) Obergrenze +18 dB: -6 dBFS, Thr -50, 20:1 -> ca. 42 dB GR
+    // 2) Upper limit +18 dB: -6 dBFS, thr -50, 20:1 -> about 42 dB GR
     {
         ProcRig r; base (r); r.set (id::threshold, -50.0f); r.set (id::ratio, 20.0f); r.set (id::autoGainEnabled, 1.0f); r.set (id::autoGainSpeed, 0.0f);
         std::vector<float> ag;
@@ -1300,7 +1300,7 @@ static void testAutoGainVerify()
         info ("Auto-Gain bei sehr starker Kompression: " + juce::String (ag.back(), 2) + " dB");
         check (std::abs (ag.back() - 18.0f) < 0.1f, "Auto-Gain begrenzt auf +18 dB");
     }
-    // 3) Untergrenze -12 dB: Upward hebt leisen Sinus stark an -> Auto-Gain senkt, max -12 dB
+    // 3) Lower limit -12 dB: upward strongly boosts a quiet sine -> auto gain cuts, max -12 dB
     {
         const auto q = sine (n, 1000.0f, 0.01f);
         ProcRig r; base (r);
@@ -1312,10 +1312,10 @@ static void testAutoGainVerify()
               + juce::String (rmsDb (out[0], n * 3 / 4, n) - rmsDb (q, n * 3 / 4, n), 2) + " dB ggue. Eingang");
         check (std::abs (ag.back() + 12.0f) < 0.1f, "Auto-Gain senkt bei Upward ab, begrenzt auf -12 dB");
     }
-    // 4) Freeze unter -50 dBFS: erst laut (Gain stellt sich ein), dann sehr leise -> Gain bleibt stehen
+    // 4) Freeze below -50 dBFS: loud first (gain settles), then very quiet -> gain stays put
     {
         auto y = x;
-        for (int i = n / 2; i < n; ++i) y[(size_t) i] *= 0.0003f;   // ca. -76 dBFS
+        for (int i = n / 2; i < n; ++i) y[(size_t) i] *= 0.0003f;   // about -76 dBFS
         ProcRig r; base (r); r.set (id::threshold, -20.0f); r.set (id::ratio, 4.0f); r.set (id::autoGainEnabled, 1.0f); r.set (id::autoGainSpeed, 0.0f);
         std::vector<float> ag;
         r.render ({ y, y }, {}, &ag);
@@ -1324,7 +1324,7 @@ static void testAutoGainVerify()
               + juce::String (r.proc.getMeters().autoGainFrozen.load() ? "ja" : "nein"));
         check (r.proc.getMeters().autoGainFrozen.load() && std::abs (atEnd - atSwitch) < 1.0f, "Auto-Gain friert in der Stille ein (kein Hochregeln)");
     }
-    // 5) Dry/Wet 50 % + Auto-Gain: Ausgang bleibt nahe am Eingangspegel
+    // 5) Dry/wet 50 % + auto gain: output stays close to the input level
     {
         ProcRig r; base (r); r.set (id::threshold, -20.0f); r.set (id::ratio, 4.0f); r.set (id::autoGainEnabled, 1.0f); r.set (id::autoGainSpeed, 0.0f);
         r.set (id::dryWet, 50.0f);
@@ -1339,9 +1339,9 @@ static void testExternalSidechainVerify()
 {
     section ("Externe Sidechain + SC Listen (Prozessor mit SC-Bus)");
     using namespace mmc::params;
-    const int n = 512 * 187;   // ca. 2 s, volle 512er-Blöcke
-    const auto mainSig = sine (n, 1000.0f, 0.0316f);  // ca. -33 dBFS RMS: unter dem Threshold
-    const auto scSig = sine (n, 100.0f, 0.5f);        // laute SC (z. B. Kick)
+    const int n = 512 * 187;   // about 2 s, full 512-sample blocks
+    const auto mainSig = sine (n, 1000.0f, 0.0316f);  // about -33 dBFS RMS: below the threshold
+    const auto scSig = sine (n, 100.0f, 0.5f);        // loud SC (e.g. kick)
     const std::vector<float> zero ((size_t) n, 0.0f);
     auto base = [] (ProcRig& r)
     {
@@ -1367,7 +1367,7 @@ static void testExternalSidechainVerify()
     {
         ProcRig r; base (r); r.set (id::scListen, 1.0f);
         const auto out = r.render ({ mainSig, mainSig }, { scSig, scSig });
-        // Ausgang muss das um die Latenz verzögerte SC-Signal sein
+        // the output must be the SC signal delayed by the latency
         double err = 0.0, ref = 0.0;
         for (int i = n / 2; i < n; ++i)
         {
@@ -1380,7 +1380,7 @@ static void testExternalSidechainVerify()
         check (resDb < -60.0f, "SC Listen extern spielt die SC, latenzrichtig zum Rest");
     }
     {
-        // M/S + externe Stereo-SC, Ziel SIDE: SC Listen spielt nur die Side der SC
+        // M/S + external stereo SC, target SIDE: SC Listen plays only the side of the SC
         std::vector<float> scL ((size_t) n), scR ((size_t) n);
         const auto scSide = sine (n, 300.0f, 0.2f);
         for (size_t i = 0; i < (size_t) n; ++i) { scL[i] = scSig[i] + scSide[i]; scR[i] = scSig[i] - scSide[i]; }
@@ -1392,7 +1392,7 @@ static void testExternalSidechainVerify()
         check (rmsDb (om, n / 2, n) < -90.0f && rmsDb (os, n / 2, n) > -20.0f, "SC Listen extern bei M/S: nur der Side-Anteil der SC");
     }
     {
-        // SC-Bus da, aber stumm (in Bitwig: nichts geroutet): keine Kompression, aber Hinweis
+        // SC bus present but silent (in Bitwig: nothing routed): no compression, but a notice
         ProcRig r; base (r);
         const auto out = r.render ({ mainSig, mainSig }, { zero, zero });
         info ("stumme externe SC: Main " + juce::String (rmsDb (out[0], n / 2, n) - inDb, 2) + " dB, Hinweis = "
@@ -1400,7 +1400,7 @@ static void testExternalSidechainVerify()
         check (r.proc.getMeters().sidechainSilent.load(), "stumme externe SC wird angezeigt");
     }
     {
-        // SC-Bus abgeschaltet: interne Regelung als Ersatz + Hinweis
+        // SC bus disabled: internal control as fallback + notice
         ProcRig r (false); base (r);
         const auto loud = sine (n, 1000.0f, 0.5f);
         const auto out = r.render ({ loud, loud }, {});
@@ -1421,7 +1421,7 @@ static void testProcessorState()
     for (auto* pid : mmc::params::kAllIds) allIds &= st.getParameter (pid) != nullptr;
     check (allIds, "alle 33 IDs vorhanden");
 
-    // Defaults laut Abschnitt 12
+    // Defaults according to section 12
     const auto def = mmc::ParameterSnapshot {};
     mmc::params::ParameterReader rd;
     rd.bind (st);
@@ -1448,7 +1448,7 @@ static void testProcessorState()
     // Roundtrip
     std::mt19937 rng (21);
     std::uniform_real_distribution<float> u (0.0f, 1.0f);
-    // Zufallswerte auf das Raster des Parameters legen (Bool/Choice speichern nur diskrete Werte)
+    // Snap random values to the parameter grid (bool/choice only store discrete values)
     for (auto* p : a.getParameters())
         if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
             rp->setValueNotifyingHost (rp->convertTo0to1 (rp->convertFrom0to1 (u (rng))));
@@ -1504,7 +1504,7 @@ static void testProcessorState()
         check (ok && std::isfinite (r.threshold), juce::String ("Preset \"") + p.name + "\" wird korrekt gesetzt");
     }
 
-    // Busse
+    // Buses
     juce::AudioProcessor::BusesLayout lay;
     lay.inputBuses.add (juce::AudioChannelSet::mono());
     lay.inputBuses.add (juce::AudioChannelSet::disabled());
@@ -1547,7 +1547,7 @@ static int snapshot (const juce::String& path, int typeIndex)
         mmc::presets::applyFactory (proc->getState(), list[(size_t) std::min (typeIndex, (int) list.size() - 1)]);
         proc->currentPresetName = list[(size_t) std::min (typeIndex, (int) list.size() - 1)].name;
     }
-    // Zusatz-Argument "--ms-side-up": M/S, Ziel SIDE, Richtung UP (Ansicht wie im Bitwig-Test)
+    // Extra argument "--ms-side-up": M/S, target SIDE, direction UP (view as in the Bitwig test)
     if (gSnapshotMsSideUp)
     {
         auto& st = proc->getState();
@@ -1557,7 +1557,7 @@ static int snapshot (const juce::String& path, int typeIndex)
     }
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc->createEditor());
 
-    // etwas Programmmaterial: Drum-artige Impulse + Bass
+    // some program material: drum-like impulses + bass
     juce::AudioBuffer<float> buf (4, 512);
     juce::MidiBuffer midi;
     std::mt19937 rng (1);

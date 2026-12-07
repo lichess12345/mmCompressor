@@ -91,11 +91,11 @@ BiquadCoeffs emphasisFor (CompressorType type, double sr) noexcept
 {
     switch (type)
     {
-        case CompressorType::VCA:  return BiquadCoeffs::highPass1 (sr, 60.0);            // Low-Cut ca. 60 Hz, 6 dB/Okt.
-        case CompressorType::FET:  return BiquadCoeffs::highShelf (sr, 2500.0, 3.0);     // High-Shelf +3 dB ab 2,5 kHz
-        case CompressorType::Opto: return BiquadCoeffs::peak (sr, 2000.0, 0.7, 2.0);     // Mid-Presence +2 dB bei 2 kHz
-        case CompressorType::Tube: return BiquadCoeffs::peak (sr, 300.0, 0.5, 2.0);      // sanfte Low-Mid-Emphasis
-        case CompressorType::PWM:  return BiquadCoeffs::highPass1 (sr, 20.0);            // minimaler Sub-Filter
+        case CompressorType::VCA:  return BiquadCoeffs::highPass1 (sr, 60.0);            // low cut about 60 Hz, 6 dB/oct
+        case CompressorType::FET:  return BiquadCoeffs::highShelf (sr, 2500.0, 3.0);     // high shelf +3 dB from 2.5 kHz
+        case CompressorType::Opto: return BiquadCoeffs::peak (sr, 2000.0, 0.7, 2.0);     // mid presence +2 dB at 2 kHz
+        case CompressorType::Tube: return BiquadCoeffs::peak (sr, 300.0, 0.5, 2.0);      // gentle low-mid emphasis
+        case CompressorType::PWM:  return BiquadCoeffs::highPass1 (sr, 20.0);            // minimal sub filter
         case CompressorType::Digital:
         default:                   return BiquadCoeffs::identity();                      // linear / flat
     }

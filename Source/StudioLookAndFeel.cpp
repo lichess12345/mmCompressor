@@ -61,7 +61,7 @@ void StudioLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
     const float cy = (float) y + (float) h * 0.5f;
     auto track = juce::Rectangle<float> ((float) x, cy - 2.0f, (float) w, 4.0f);
     g.setColour (panelLine); g.fillRoundedRectangle (track, 2.0f);
-    // bipolare Leisten füllen ab der Mitte
+    // bipolar bars fill from the centre
     const bool bipolar = s.getMinimum() < 0.0 && s.getMaximum() > 0.0;
     const float zeroX = bipolar ? (float) x + (float) w * (float) s.valueToProportionOfLength (0.0) : (float) x;
     g.setColour (accent.withAlpha (0.85f));

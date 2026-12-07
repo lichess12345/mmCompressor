@@ -1,5 +1,5 @@
 #pragma once
-// Suite-Optik (identisch zu Clarity-XL): Farben, Drehregler, Leisten, Schalter.
+// Suite look (identical to Clarity-XL): colours, knobs, bars, buttons.
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -20,7 +20,7 @@ inline const juce::Colour blue      { 0xff5aa7ff };
 inline const juce::Colour lilac     { 0xffc77dff };
 } // namespace colours
 
-// Component-IDs für Schaltervarianten (wie Clarity-XL): "block" = kleiner Blockschalter, "warn" = rot wenn an
+// Component IDs for button variants (as in Clarity-XL): "block" = small block button, "warn" = red when on
 class StudioLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
@@ -35,7 +35,7 @@ public:
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
 };
 
-// Panel-Hintergrund und Abschnittsüberschrift im Suite-Stil
+// Panel background and section heading in the suite style
 void drawPanel (juce::Graphics&, juce::Rectangle<float> area);
 void drawSection (juce::Graphics&, const juce::String& title, float x, float y, float right);
 } // namespace mmc::gui

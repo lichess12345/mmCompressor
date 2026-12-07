@@ -1,7 +1,7 @@
 #pragma once
-// I/O Auto-Gain (Bauplan v3.4, 11): gleicht den Ausgangspegel an den Eingangspegel an.
-// Messfenster Fast/Med/Slow = 150/500/1500 ms, Anhebung max. +18 dB, Absenkung max. -12 dB,
-// Freeze unterhalb -50 dBFS Input-RMS.
+// I/O auto gain (design spec v3.4, 11): matches the output level to the input level.
+// Measurement window Fast/Med/Slow = 150/500/1500 ms, boost max. +18 dB, cut max. -12 dB,
+// frozen below -50 dBFS input RMS.
 
 #include "DspCommon.h"
 
@@ -14,7 +14,7 @@ public:
     void reset() noexcept;
     void setSpeed (AutoGainSpeed speed) noexcept;
 
-    // inPower/outPower: mittlere Leistung über die Kanäle (x²). Liefert den linearen Faktor.
+    // inPower/outPower: mean power across channels (x^2). Returns the linear factor.
     inline float process (float inPower, float outPower) noexcept
     {
         inAvg  = flushDenormal (windowCoeff * inAvg  + (1.0f - windowCoeff) * sanitize (inPower));
@@ -34,7 +34,7 @@ public:
     bool isFrozen() const noexcept { return frozen; }
 
 private:
-    static constexpr float kFreezePower = 1.0e-5f;                // -50 dBFS (Leistung)
+    static constexpr float kFreezePower = 1.0e-5f;                // -50 dBFS (power)
     static constexpr float kMinGain = 0.25118864f;               // -12 dB
     static constexpr float kMaxGain = 7.9432823f;                // +18 dB
 

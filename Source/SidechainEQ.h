@@ -1,7 +1,7 @@
 #pragma once
-// Biquad-Filter (RBJ) und der Detektor-Filterpfad: Typ-Emphasis -> 3-Band Detector-EQ (Bauplan v3.4, 8).
-// Koeffizienten werden blockweise berechnet (allokationsfrei); Filterzustände werden
-// bei Parameteränderungen nicht zurückgesetzt.
+// Biquad filters (RBJ) and the detector filter path: model emphasis -> 3-band detector EQ (design spec v3.4, 8).
+// Coefficients are computed per block (allocation free); filter states are
+// not reset on parameter changes.
 
 #include "DspCommon.h"
 
@@ -15,8 +15,8 @@ struct BiquadCoeffs
     static BiquadCoeffs lowShelf (double sr, double freq, double gainDb, double q = 0.70710678) noexcept;
     static BiquadCoeffs highShelf (double sr, double freq, double gainDb, double q = 0.70710678) noexcept;
     static BiquadCoeffs peak (double sr, double freq, double q, double gainDb) noexcept;
-    static BiquadCoeffs highPass (double sr, double freq, double q = 0.70710678) noexcept;  // 2-Pol, 12 dB/Okt.
-    static BiquadCoeffs highPass1 (double sr, double freq) noexcept;                        // 1-Pol, 6 dB/Okt.
+    static BiquadCoeffs highPass (double sr, double freq, double q = 0.70710678) noexcept;  // 2-pole, 12 dB/oct
+    static BiquadCoeffs highPass1 (double sr, double freq) noexcept;                        // 1-pole, 6 dB/oct
 
     bool operator== (const BiquadCoeffs& o) const noexcept
     {
@@ -36,7 +36,7 @@ struct Biquad
         const float y = c.b0 * x + z1;
         z1 = c.b1 * x - c.a1 * y + z2;
         z2 = c.b2 * x - c.a2 * y;
-        if (! std::isfinite (y)) { reset(); return 0.0f; }  // NaN/Inf-Schutz
+        if (! std::isfinite (y)) { reset(); return 0.0f; }  // NaN/Inf guard
         z1 = flushDenormal (z1);
         z2 = flushDenormal (z2);
         return y;
@@ -50,7 +50,7 @@ struct DetectorEqSettings
     float highFreq = 8000.0f, highGain = 0.0f;
 };
 
-// Typ-Emphasis im Detektorpfad (Bauplan 6)
+// Model emphasis in the detector path (spec 6)
 BiquadCoeffs emphasisFor (CompressorType type, double sampleRate) noexcept;
 
 class SidechainEQ
@@ -59,10 +59,10 @@ public:
     void prepare (double sampleRate) noexcept;
     void reset() noexcept;
 
-    // Blockweise: berechnet Koeffizienten nur bei Änderungen neu
+    // Per block: recomputes coefficients only on changes
     void update (CompressorType type, const DetectorEqSettings& eq) noexcept;
 
-    // Reihenfolge: Typ-Emphasis -> Low-Shelf -> Bell -> High-Shelf
+    // Order: model emphasis -> low shelf -> bell -> high shelf
     inline float process (int ch, float x) noexcept
     {
         auto& f = filters[ch];

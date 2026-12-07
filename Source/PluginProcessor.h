@@ -1,5 +1,5 @@
 #pragma once
-// JUCE AudioProcessor: Busse, APVTS, State Save/Load, Host-Latenz, Meter-Atomics (Bauplan v3.4, 2, 16 Schritt 2).
+// JUCE AudioProcessor: buses, APVTS, state save/load, host latency, meter atomics (design spec v3.4, 2, 16 step 2).
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
@@ -37,7 +37,7 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    // ---- Für den Editor ----
+    // ---- For the editor ----
     juce::AudioProcessorValueTreeState& getState() noexcept { return state; }
 
     struct MeterValues
@@ -54,18 +54,18 @@ public:
     const MeterValues& getMeters() const noexcept { return meterValues; }
 
     struct WavePoint { float in, out, gainDb; };
-    // GUI-Thread: liest alle neuen Wellenformpunkte (lockfreier SPSC-Ringbuffer)
+    // GUI thread: reads all new waveform points (lock-free SPSC ring buffer)
     int readWaveform (WavePoint* dest, int maxPoints) noexcept;
 
     int getLatency() const noexcept { return getLatencySamples(); }
     double getCurrentSampleRate() const noexcept { return currentRate.load(); }
 
-    // A/B-Vergleich (Message-Thread)
+    // A/B comparison (message thread)
     void selectAB (int slot);
     int getABSlot() const noexcept { return abSlot; }
     void copyCurrentToOther();
 
-    // Presets (Message-Thread)
+    // Presets (message thread)
     juce::String currentPresetName { "Init" };
 
 private:

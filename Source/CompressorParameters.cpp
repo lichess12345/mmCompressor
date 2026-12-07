@@ -17,7 +17,7 @@ namespace
 using Range = juce::NormalisableRange<float>;
 using FloatAttr = juce::AudioParameterFloatAttributes;
 
-// Echte logarithmische Abbildung (min * (max/min)^t)
+// True logarithmic mapping (min * (max/min)^t)
 Range logRange (float lo, float hi)
 {
     return Range (lo, hi,

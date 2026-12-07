@@ -1,6 +1,6 @@
 #pragma once
-// Eigenständige GUI-Komponenten im Suite-Stil. Sie lesen Parameter nur über APVTS und
-// schreiben nur über Parameter-Gesten (Host-Automation). DSP-Objekte werden nie berührt.
+// Self-contained GUI components in the suite style. They read parameters only through the APVTS and
+// write only through parameter gestures (host automation). DSP objects are never touched.
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -9,12 +9,12 @@
 
 namespace mmc::gui
 {
-// Parameter mit Geste auf einen Wert in Anzeigeeinheiten setzen
+// Set a parameter to a value in display units, with a gesture
 void setParameterValue (juce::RangedAudioParameter& p, float value);
 float getParameterValue (const juce::RangedAudioParameter& p);
 
 // ---------------------------------------------------------------------------------------------
-// Segmentierte Auswahl für einen Choice-Parameter. style: "tab" (Kopfzeile) oder "block"
+// Segmented selector for a choice parameter. style: "tab" (header) or "block"
 class ChoiceSegment : public juce::Component
 {
 public:
@@ -29,7 +29,7 @@ private:
     void update (float value);
 };
 
-// Drehregler: Beschriftung oben, Wert unten (wie Clarity-XL)
+// Rotary knob: label on top, value below (as in Clarity-XL)
 class Knob : public juce::Component
 {
 public:
@@ -42,7 +42,7 @@ private:
     juce::AudioProcessorValueTreeState::SliderAttachment attachment;
 };
 
-// Leiste: Beschriftung oben, Schieber mit Wert rechts (wie Clarity-XL)
+// Bar: label on top, slider with value on the right (as in Clarity-XL)
 class Bar : public juce::Component
 {
 public:
@@ -56,9 +56,9 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-// Zentraldisplay: Live-Wellenform, Gain-Reduction-Spur und interaktive Transferkurve.
-// Threshold (waagerecht ziehen), Ratio (Griff auf der Kurve, senkrecht ziehen / Mausrad),
-// Upward Floor (senkrechte Linie, waagerecht ziehen). Doppelklick setzt auf Default.
+// Central display: live waveform, gain reduction trace and interactive transfer curve.
+// Threshold (drag horizontally), ratio (handle on the curve, drag vertically / mouse wheel),
+// upward floor (vertical line, drag horizontally). Double-click resets to the default.
 class CompressorDisplay : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -108,7 +108,7 @@ private:
 };
 
 // ---------------------------------------------------------------------------------------------
-// Meterleiste: IN (L/R), GR (L/R bzw. M/S), OUT (L/R)
+// Meter strip: IN (L/R), GR (L/R or M/S), OUT (L/R)
 class MeterStrip : public juce::Component
 {
 public:
@@ -123,15 +123,15 @@ public:
 
 private:
     struct Ch { float level = -120.0f, hold = -120.0f; int holdAge = 0; };
-    Ch in[2], out[2], gr[2] { { 0.0f, 0.0f, 0 }, { 0.0f, 0.0f, 0 } };  // GR startet bei 0 dB, nicht -inf
+    Ch in[2], out[2], gr[2] { { 0.0f, 0.0f, 0 }, { 0.0f, 0.0f, 0 } };  // GR starts at 0 dB, not -inf
     bool midSide = false;
     int numChannels = 2;
     static void follow (Ch& c, float target, bool gainMode);
 };
 
 // ---------------------------------------------------------------------------------------------
-// Detector-EQ: Frequenzgang aus Typ-Emphasis und 3 Bändern, Knoten per Maus verschiebbar.
-// Mausrad auf dem Mid-Knoten ändert Q, Doppelklick setzt den Gain auf 0 dB.
+// Detector EQ: frequency response of the model emphasis and 3 bands, nodes draggable with the mouse.
+// Mouse wheel on the mid node changes Q, double-click sets the gain to 0 dB.
 class DetectorEqView : public juce::Component, public juce::SettableTooltipClient
 {
 public:

@@ -1,6 +1,6 @@
 #pragma once
-// Zentrale Parameter-IDs, Bereiche, Defaults und APVTS-Layout (Bauplan v3.4, 12).
-// Die 29 IDs des Bauplans sind unveränderlich; upwardRatio (v1.1) ist angehängt. Keine DSP-Logik.
+// Central parameter IDs, ranges, defaults and APVTS layout (design spec v3.4, 12).
+// The 29 IDs of the spec never change; later parameters are only appended. No DSP logic.
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
@@ -39,9 +39,9 @@ inline constexpr const char* eqMidGain       = "eqMidGain";
 inline constexpr const char* eqHighFreq      = "eqHighFreq";
 inline constexpr const char* eqHighGain      = "eqHighGain";
 inline constexpr const char* diff            = "diff";
-inline constexpr const char* upwardRatio     = "upwardRatio";  // v1.1: eigene Upward-Ratio im Dual-Modus
-inline constexpr const char* msTarget        = "msTarget";     // v1.2: M/S-Ziel M+S / Mid / Side
-inline constexpr const char* sideThreshold   = "sideThreshold";// v1.2: Side-Threshold relativ zu Mid
+inline constexpr const char* upwardRatio     = "upwardRatio";  // v1.1: separate upward ratio in Dual mode
+inline constexpr const char* msTarget        = "msTarget";     // v1.2: M/S target M+S / Mid / Side
+inline constexpr const char* sideThreshold   = "sideThreshold";// v1.2: side threshold relative to mid
 inline constexpr const char* lookahead       = "lookahead";    // look-ahead time (choice), added in release 1.1.0
 } // namespace id
 
@@ -65,7 +65,7 @@ juce::StringArray lookaheadChoices();
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
-// Liest pro Block alle Rohwerte genau einmal (2.1)
+// Reads every raw value exactly once per block (2.1)
 class ParameterReader
 {
 public:

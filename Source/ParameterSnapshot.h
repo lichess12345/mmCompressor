@@ -1,6 +1,6 @@
 #pragma once
-// Pro Audio-Block genau ein konsistenter Snapshot (Bauplan v3.4, 2.1).
-// Prozentwerte (channelLink, dryWet) liegen hier normiert in 0..1 vor.
+// Exactly one consistent snapshot per audio block (design spec v3.4, 2.1).
+// Percentages (channelLink, dryWet) are normalised to 0..1 here.
 
 #include "DspCommon.h"
 
@@ -16,8 +16,8 @@ struct ParameterSnapshot
     int scSource = (int) ScSource::Internal;
     bool scListen = false, diff = false, autoGainEnabled = false;
     int autoGainSpeed = (int) AutoGainSpeed::Med;
-    int msTarget = 0;              // nur M/S: 0 = M+S, 1 = nur Mid, 2 = nur Side
-    float sideThreshold = 0.0f;    // nur M/S: Side-Threshold = Threshold + Offset (dB)
+    int msTarget = 0;              // M/S only: 0 = M+S, 1 = mid only, 2 = side only
+    float sideThreshold = 0.0f;    // M/S only: side threshold = threshold + offset (dB)
     int lookahead = 0;             // index into kLookaheadMs (0 = off)
 
     float ellipticalFreq = 80.0f, threshold = -18.0f, ratio = 4.0f, knee = 6.0f, attack = 5.0f, release = 80.0f;
@@ -28,7 +28,7 @@ struct ParameterSnapshot
     float eqMidFreq = 2000.0f, eqMidQ = 1.0f, eqMidGain = 0.0f;
     float eqHighFreq = 8000.0f, eqHighGain = 0.0f;
 
-    // Defensive Begrenzung beim Einlesen (2.1): jeder Wert landet sicher im erlaubten Bereich.
+    // Defensive clamping on read (2.1): every value safely ends up in its allowed range.
     ParameterSnapshot sanitized() const noexcept
     {
         const ParameterSnapshot d {};

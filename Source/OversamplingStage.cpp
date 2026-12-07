@@ -17,10 +17,10 @@ double besselI0 (double x)
     return sum;
 }
 
-// Taps je Stufe (N = 4m + 3). Durchlass bis 0.42·fs der Basisrate:
-//   Stufe 1 (2x): Übergang 0.21..0.29 fs2  -> 103 Taps
-//   Stufe 2 (4x): Übergang 0.105..0.395 fs4 -> 31 Taps
-//   Stufe 3 (8x): Übergang 0.0525..0.4475 fs8 -> 23 Taps
+// Taps per stage (N = 4m + 3). Passband up to 0.42 fs of the base rate:
+// stage 1 (2x): transition 0.21..0.29 fs2  -> 103 taps
+// stage 2 (4x): transition 0.105..0.395 fs4 -> 31 taps
+// stage 3 (8x): transition 0.0525..0.4475 fs8 -> 23 taps
 constexpr int kTaps[3] = { 103, 31, 23 };
 constexpr double kStopbandDb = 125.0;
 } // namespace
@@ -30,7 +30,7 @@ void HalfbandStage::design (int numTaps, double stopbandDb)
 {
     m = std::max (0, (numTaps - 3) / 4);
     const int N = 4 * m + 3;
-    const int c = (N - 1) / 2;  // ungerade
+    const int c = (N - 1) / 2;  // odd
     const double beta = stopbandDb > 50.0 ? 0.1102 * (stopbandDb - 8.7) : 0.5842 * std::pow (stopbandDb - 21.0, 0.4) + 0.07886 * (stopbandDb - 21.0);
     const double i0b = besselI0 (beta);
 
@@ -39,7 +39,7 @@ void HalfbandStage::design (int numTaps, double stopbandDb)
     {
         const int k = i - c;
         if (k == 0) { h[(size_t) i] = 0.5; continue; }
-        if (k % 2 == 0) continue;  // Halfband: exakt 0
+        if (k % 2 == 0) continue;  // half-band: exactly 0
         const double x = 0.5 * k;
         const double sinc = std::sin (juce::MathConstants<double>::pi * x) / (juce::MathConstants<double>::pi * x);
         const double r = 2.0 * i / (N - 1) - 1.0;
@@ -47,7 +47,7 @@ void HalfbandStage::design (int numTaps, double stopbandDb)
         h[(size_t) i] = 0.5 * sinc * w;
     }
 
-    // gerade Indizes = volle Phase; auf exakt 0.5 normieren (DC-Verstärkung 1)
+    // even indices = full phase; normalise to exactly 0.5 (DC gain 1)
     even.clear();
     double sum = 0.0;
     for (int i = 0; i < N; i += 2) sum += h[(size_t) i];
@@ -78,8 +78,8 @@ void HalfbandStage::up (int ch, const float* in, float* out, int n) noexcept
     {
         h.push (in[i]);
         const float* x = h.data();
-        out[2 * i]     = 2.0f * dot (x);  // gerade Phase
-        out[2 * i + 1] = x[m];            // ungerade Phase = nur Mittelkoeffizient (2 · 0.5)
+        out[2 * i]     = 2.0f * dot (x);  // even phase
+        out[2 * i + 1] = x[m];            // odd phase = centre coefficient only (2 * 0.5)
     }
 }
 
@@ -90,7 +90,7 @@ void HalfbandStage::down (int ch, const float* in, float* out, int n) noexcept
     for (int i = 0; i < n; ++i)
     {
         he.push (in[2 * i]);
-        // ho.data()[m] = ungerades Sample von vor m+1 Paaren
+        // ho.data()[m] = odd sample from m+1 pairs ago
         out[i] = dot (he.data()) + 0.5f * ho.data()[m];
         ho.push (in[2 * i + 1]);
     }
@@ -109,7 +109,7 @@ void OversamplingStage::prepare (double sampleRate, int maxBlockSize)
         for (auto& b : buffers[level])
             b.assign ((size_t) (maxBlockSize << level), 0.0f);
 
-    // Latenz je Einstellung: T = Summe (N_k - 1) · 2^(s-k) im innersten Takt, aufgefüllt auf ein Vielfaches von 2^s
+    // Latency per setting: T = sum (N_k - 1) * 2^(s-k) at the innermost rate, padded to a multiple of 2^s
     latencies[0] = 0;
     extraDelay[0] = 0;
     int maxExtra = 0;

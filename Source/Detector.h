@@ -1,10 +1,10 @@
 #pragma once
-// Peak/RMS-Detektor mit modellabhängiger Ballistik (Bauplan v3.4, 5) und Channel Link (7).
+// Peak/RMS detector with model-dependent ballistics (design spec v3.4, 5) and channel link (7).
 //
-// Ballistik arbeitet auf dem Detektorpegel in dB ("log-domain detector"): Attack, wenn der
-// aktuelle Pegel über der Hüllkurve liegt, sonst Release (Richtung pro Sample bestimmt).
-// Der Gain-Computer wertet danach die geglättete Hüllkurve statisch aus. Für stationäre
-// Signale liefert die Kennlinie damit exakt die Formelwerte aus Abschnitt 3.
+// Ballistics work on the detector level in dB ("log-domain detector"): attack when the
+// current level is above the envelope, release otherwise (direction decided per sample).
+// The gain computer then evaluates the smoothed envelope statically. For stationary
+// signals the curve therefore yields exactly the formula values of section 3.
 
 #include "DspCommon.h"
 #include "CompressorModels.h"
@@ -17,10 +17,10 @@ public:
     void prepare (double sampleRate) noexcept;
     void reset() noexcept;
 
-    // Blockweise: Modell und Zeiten setzen (berechnet die Koeffizienten)
+    // Per block: set model and times (computes the coefficients)
     void configure (CompressorType type, float attackMs, float releaseMs) noexcept;
 
-    // Ein Detektor-Sample (bereits durch Emphasis/EQ gefiltert) -> Hüllkurve in dB
+    // One detector sample (already filtered by emphasis/EQ) -> envelope in dB
     float process (float detectorSample, float peakRmsBlend) noexcept;
 
     float getEnvelopeDb() const noexcept { return env; }
@@ -29,22 +29,22 @@ private:
     float sampleRate = 48000.0f;
     models::Ballistics ballistics = models::Ballistics::Exponential;
 
-    // Koeffizienten
+    // coefficients
     float rmsCoeff = 0.0f;
     float attCoeff = 0.0f, relCoeff = 0.0f;
-    float relFastCoeff = 0.0f, relSlowCoeff = 0.0f; // programmabhängig
+    float relFastCoeff = 0.0f, relSlowCoeff = 0.0f; // program dependent
     float sustainCoeff = 0.0f;
     float linearReleaseDbPerSample = 0.0f;          // VCA
     float optoAttCoeff = 0.0f, optoFastCoeff = 0.0f, optoSlowCoeff = 0.0f;
 
-    // Zustand
+    // state
     float rmsPower = 0.0f;
     float env = kMinDb;
     float sustain = 0.0f;
     float optoStage = kMinDb, optoFast = kMinDb, optoSlow = kMinDb;
 };
 
-// Channel Link 0..1 (0 = unabhängig, 1 = voll gekoppelt); Mischung linear in dB (7)
+// Channel link 0..1 (0 = independent, 1 = fully linked); mixed linearly in dB (7)
 inline float linkLevelDb (float independentDb, float maxLevelDb, float linkAmount) noexcept
 {
     return independentDb + linkAmount * (maxLevelDb - independentDb);

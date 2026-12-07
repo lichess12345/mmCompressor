@@ -175,7 +175,7 @@ float CompressorDisplay::yToDb (float y) const noexcept
 
 juce::RangedAudioParameter* CompressorDisplay::activeRatio() const
 {
-    // Griff sitzt bei UP auf dem Upward-Ast, sonst auf dem Downward-Ast
+    // In UP the handle sits on the upward branch, otherwise on the downward branch
     return juce::roundToInt (getParameterValue (*direction)) == (int) Direction::Up ? upRatio : ratio;
 }
 
@@ -231,7 +231,7 @@ void CompressorDisplay::paint (juce::Graphics& g)
     drawPanel (g, area);
     g.setColour (bg.withAlpha (0.35f)); g.fillRect (plot);
 
-    // ---- Raster ----
+    // ---- Grid ----
     g.setFont (juce::Font (juce::FontOptions (10.5f)));
     for (float db = -84.0f; db <= 0.0f; db += 12.0f)
     {
@@ -245,7 +245,7 @@ void CompressorDisplay::paint (juce::Graphics& g)
         g.drawText (juce::String ((int) db), juce::Rectangle<float> (plot.getX() - 34.0f, y - 7.0f, 30.0f, 14.0f), juce::Justification::right);
     }
 
-    // ---- Wellenform (Zeit läuft von links nach rechts, Pegelachse = Ausgangsachse) ----
+    // ---- Waveform (time runs left to right, level axis = output axis) ----
     const int n = (int) history.size();
     if (n > 1)
     {
@@ -280,7 +280,7 @@ void CompressorDisplay::paint (juce::Graphics& g)
         g.setColour (accent2.withAlpha (0.85f)); g.strokePath (grLine, juce::PathStrokeType (1.5f));
     }
 
-    // ---- Diagonale (1:1) ----
+    // ---- Diagonal (1:1) ----
     g.setColour (text.withAlpha (0.12f));
     dashedLine (g, { dbToX (kLoDb), dbToY (kLoDb), dbToX (kHiDb), dbToY (kHiDb) }, 1.0f);
 
@@ -298,7 +298,7 @@ void CompressorDisplay::paint (juce::Graphics& g)
         dashedLine (g, { xf, plot.getY(), xf, plot.getBottom() }, 1.2f);
     }
 
-    // ---- Transferkurve ----
+    // ---- Transfer curve ----
     {
         juce::Path curve, fill;
         bool first = true;
@@ -317,7 +317,7 @@ void CompressorDisplay::paint (juce::Graphics& g)
         g.strokePath (curve, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    // ---- Aktueller Pegel ----
+    // ---- Current level ----
     if (currentInputDb > kLoDb)
     {
         const float x = dbToX (currentInputDb), y = dbToY (curveOutDb (currentInputDb));
@@ -325,7 +325,7 @@ void CompressorDisplay::paint (juce::Graphics& g)
         g.setColour (blue); g.fillEllipse (x - 4.5f, y - 4.5f, 9.0f, 9.0f);
     }
 
-    // ---- Ratio-Griff ----
+    // ---- Ratio handle ----
     {
         const auto h = ratioHandle();
         const bool on = hoverTarget == Target::Ratio || dragTarget == Target::Ratio;
@@ -336,7 +336,7 @@ void CompressorDisplay::paint (juce::Graphics& g)
         tooltipBox (g, { h.x + 44.0f, h.y }, activeRatio()->getCurrentValueAsText(), accent, plot, on);
     }
 
-    // ---- Beschriftungen ----
+    // ---- Labels ----
     tooltipBox (g, { plot.getRight() - 46.0f, yThr }, "THR " + threshold->getCurrentValueAsText(), accent, plot,
                 hoverTarget == Target::Threshold || dragTarget == Target::Threshold);
     if (upwardActive())
@@ -520,7 +520,7 @@ void MeterStrip::paint (juce::Graphics& g)
                     juce::Rectangle<float> (gx, bottom + 2.0f, groupW, 11.0f), juce::Justification::centred);
     }
 
-    // Skala für Pegel
+    // Level scale
     g.setColour (panelLine);
     for (float db : { 0.0f, -12.0f, -24.0f, -36.0f, -48.0f })
         g.drawHorizontalLine ((int) yLevel (db), r.getX(), r.getX() + 3.0f);
@@ -599,7 +599,7 @@ void DetectorEqView::paint (juce::Graphics& g)
         g.drawText (juce::String ((int) db), juce::Rectangle<float> (p.getX() - 24.0f, y - 6.0f, 20.0f, 12.0f), juce::Justification::right);
     }
 
-    // Frequenzgang (bei 48 kHz ausgewertet)
+    // Frequency response (evaluated at 48 kHz)
     const double fs = 48000.0;
     const auto t = (CompressorType) juce::roundToInt (getParameterValue (*type));
     const BiquadCoeffs emph = emphasisFor (t, fs);

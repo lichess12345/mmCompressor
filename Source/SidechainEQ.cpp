@@ -101,6 +101,74 @@ BiquadCoeffs emphasisFor (CompressorType type, double sr) noexcept
     }
 }
 
+// ---- TPT state variable filter coefficients (Simper / Zavalishin) ----
+namespace
+{
+SvfCoeffs makeSvf (double sr, double freq, double k, double m0, double m1, double m2, double gScale = 1.0) noexcept
+{
+    SvfCoeffs c;
+    const double g = std::tan (kPi * safeFreq (sr, freq) / sr) * gScale;
+    const double a1 = 1.0 / (1.0 + g * (g + k));
+    c.a1 = (float) a1;
+    c.a2 = (float) (g * a1);
+    c.a3 = (float) (g * g * a1);
+    c.m0 = (float) m0;
+    c.m1 = (float) m1;
+    c.m2 = (float) m2;
+    c.bypass = false;
+    return c;
+}
+} // namespace
+
+SvfCoeffs SvfCoeffs::lowShelf (double sr, double freq, double gainDb, double q) noexcept
+{
+    const double A = std::pow (10.0, gainDb / 40.0), k = 1.0 / q;
+    return makeSvf (sr, freq, k, 1.0, k * (A - 1.0), A * A - 1.0, 1.0 / std::sqrt (A));
+}
+
+SvfCoeffs SvfCoeffs::highShelf (double sr, double freq, double gainDb, double q) noexcept
+{
+    const double A = std::pow (10.0, gainDb / 40.0), k = 1.0 / q;
+    return makeSvf (sr, freq, k, A * A, k * (1.0 - A) * A, 1.0 - A * A, std::sqrt (A));
+}
+
+SvfCoeffs SvfCoeffs::peak (double sr, double freq, double q, double gainDb) noexcept
+{
+    const double A = std::pow (10.0, gainDb / 40.0), k = 1.0 / (std::max (q, 0.05) * A);
+    return makeSvf (sr, freq, k, 1.0, k * (A * A - 1.0), 0.0);
+}
+
+SvfCoeffs SvfCoeffs::highPass (double sr, double freq, double q) noexcept
+{
+    const double k = 1.0 / q;
+    return makeSvf (sr, freq, k, 1.0, -k, -1.0);
+}
+
+SvfCoeffs SvfCoeffs::highPass1 (double sr, double freq) noexcept
+{
+    SvfCoeffs c;
+    const double g = std::tan (kPi * safeFreq (sr, freq) / sr);
+    c.g1 = (float) (g / (1.0 + g));
+    c.onePole = true;
+    c.bypass = false;
+    return c;
+}
+
+SvfCoeffs emphasisSvfFor (CompressorType type, double sr) noexcept
+{
+    // Must mirror emphasisFor() (drawn by the GUI)
+    switch (type)
+    {
+        case CompressorType::VCA:  return SvfCoeffs::highPass1 (sr, 60.0);
+        case CompressorType::FET:  return SvfCoeffs::highShelf (sr, 2500.0, 3.0);
+        case CompressorType::Opto: return SvfCoeffs::peak (sr, 2000.0, 0.7, 2.0);
+        case CompressorType::Tube: return SvfCoeffs::peak (sr, 300.0, 0.5, 2.0);
+        case CompressorType::PWM:  return SvfCoeffs::highPass1 (sr, 20.0);
+        case CompressorType::Digital:
+        default:                   return SvfCoeffs::identity();
+    }
+}
+
 void SidechainEQ::prepare (double sr) noexcept
 {
     sampleRate = sr > 1.0 ? sr : 48000.0;
@@ -128,16 +196,16 @@ void SidechainEQ::update (CompressorType type, const DetectorEqSettings& eq) noe
 
     if (! initialised || type != lastType)
     {
-        const auto e = emphasisFor (type, sampleRate);
+        const auto e = emphasisSvfFor (type, sampleRate);
         for (auto& f : filters) f.emphasis.c = e;
         lastType = type;
     }
 
     if (eqChanged)
     {
-        const auto lo = BiquadCoeffs::lowShelf (sampleRate, eq.lowFreq, eq.lowGain);
-        const auto mi = BiquadCoeffs::peak (sampleRate, eq.midFreq, eq.midQ, eq.midGain);
-        const auto hi = BiquadCoeffs::highShelf (sampleRate, eq.highFreq, eq.highGain);
+        const auto lo = SvfCoeffs::lowShelf (sampleRate, eq.lowFreq, eq.lowGain);
+        const auto mi = SvfCoeffs::peak (sampleRate, eq.midFreq, eq.midQ, eq.midGain);
+        const auto hi = SvfCoeffs::highShelf (sampleRate, eq.highFreq, eq.highGain);
         for (auto& f : filters)
         {
             f.low.c = lo;

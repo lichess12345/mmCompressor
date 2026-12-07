@@ -27,7 +27,7 @@ void StereoProcessor::setSideHpf (float freqHz) noexcept
     freqHz = std::clamp (sanitize (freqHz, 80.0f), 20.0f, 300.0f);
     if (freqHz == lastFreq)
         return;
-    sideHpf.c = BiquadCoeffs::highPass (sampleRate, freqHz);
+    sideHpf.c = SvfCoeffs::highPass (sampleRate, freqHz);
     lastFreq = freqHz;
 }
 

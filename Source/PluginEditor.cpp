@@ -336,7 +336,7 @@ void CompressorMainView::paint (juce::Graphics& g)
     g.setColour (accent); g.drawText ("mm", 18, 10, prefixW + 2, 28, juce::Justification::left);
     g.setColour (text); g.drawText ("COMPRESSOR", 18 + prefixW + 1, 10, 160, 28, juce::Justification::left);
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
-    g.setColour (textDim); g.drawText ("v1.1.0", 18, 34, 60, 12, juce::Justification::left);
+    g.setColour (textDim); g.drawText ("v1.2.0", 18, 34, 60, 12, juce::Justification::left);
 
     // Sidechain strip
     {

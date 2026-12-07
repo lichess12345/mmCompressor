@@ -11,7 +11,7 @@ All code is in `Source/`.
 | `GainComputer.*` | Down/Up/Dual, C¹ soft knee, upward floor, max. +18 dB |
 | `Detector.*` | Level detector in the dB domain, model ballistics, peak/RMS, link |
 | `CompressorModels.*` | Model table (times, knee, emphasis), saturation curves, DC blocker |
-| `SidechainEQ.*` | RBJ biquads, model emphasis plus 3-band detector EQ |
+| `SidechainEQ.*` | TPT state variable filters (Simper/Zavalishin) for model emphasis plus 3-band detector EQ; RBJ coefficients only for drawing the curve |
 | `StereoProcessor.*` | M/S encode/decode, mono<->stereo, elliptic side HPF |
 | `OversamplingStage.*` | Half-band FIR cascade 2x/4x/8x, integer latency, 4 channels (audio + gain) |
 | `AutoGain.*` | Level matching: windows 150/500/1500 ms, -12 to +18 dB, freeze on silence |

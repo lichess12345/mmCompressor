@@ -18,6 +18,7 @@
 #include "CompressorParameters.h"
 #include "GainComputer.h"
 #include "Lookahead.h"
+#include "SidechainEQ.h"
 #include "MultiModeCompressorDSP.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
@@ -988,6 +989,87 @@ static void testLookahead()
     check (render (1, 0, 0) != render (1, 0, mmc::kNumLookahead - 1), "VCA Feed-Forward: look-ahead is active");
 }
 
+// =============================================================================================
+// TPT state variable filters: same responses as the RBJ reference biquads, calmer under
+// block-wise coefficient jumps (automation).
+namespace
+{
+struct RefBiquad   // direct form II transposed with the RBJ coefficients (the previous implementation),
+{                  // state in double so the reference itself is not limited by float round-off at low f
+    mmc::BiquadCoeffs c;
+    double z1 = 0.0, z2 = 0.0;
+    float process (float x)
+    {
+        const double y = c.b0 * x + z1;
+        z1 = c.b1 * x - c.a1 * y + z2;
+        z2 = c.b2 * x - c.a2 * y;
+        return (float) y;
+    }
+};
+} // namespace
+
+static void testSvf()
+{
+    section ("SVF filters");
+    const auto x = noise (20000, 0.5f, 11);
+
+    struct Case { const char* name; mmc::BiquadCoeffs b; mmc::SvfCoeffs s; };
+    const Case cases[] = {
+        { "low shelf 80 Hz +12 dB",   mmc::BiquadCoeffs::lowShelf (kSr, 80.0, 12.0),   mmc::SvfCoeffs::lowShelf (kSr, 80.0, 12.0) },
+        { "low shelf 400 Hz -24 dB",  mmc::BiquadCoeffs::lowShelf (kSr, 400.0, -24.0), mmc::SvfCoeffs::lowShelf (kSr, 400.0, -24.0) },
+        { "bell 2 kHz Q 1 +12 dB",    mmc::BiquadCoeffs::peak (kSr, 2000.0, 1.0, 12.0), mmc::SvfCoeffs::peak (kSr, 2000.0, 1.0, 12.0) },
+        { "bell 7 kHz Q 8 -24 dB",    mmc::BiquadCoeffs::peak (kSr, 7000.0, 8.0, -24.0), mmc::SvfCoeffs::peak (kSr, 7000.0, 8.0, -24.0) },
+        { "high shelf 8 kHz +6 dB",   mmc::BiquadCoeffs::highShelf (kSr, 8000.0, 6.0), mmc::SvfCoeffs::highShelf (kSr, 8000.0, 6.0) },
+        { "high shelf 1 kHz -24 dB",  mmc::BiquadCoeffs::highShelf (kSr, 1000.0, -24.0), mmc::SvfCoeffs::highShelf (kSr, 1000.0, -24.0) },
+        { "high pass 80 Hz",          mmc::BiquadCoeffs::highPass (kSr, 80.0),         mmc::SvfCoeffs::highPass (kSr, 80.0) },
+        { "high pass 1st order 60 Hz", mmc::BiquadCoeffs::highPass1 (kSr, 60.0),       mmc::SvfCoeffs::highPass1 (kSr, 60.0) },
+    };
+    for (const auto& cs : cases)
+    {
+        RefBiquad ref { cs.b };
+        mmc::Svf svf { cs.s };
+        float worst = 0.0f, peak = 1e-9f;
+        for (float v : x)
+        {
+            const float r = ref.process (v);
+            worst = std::max (worst, std::abs (r - svf.process (v)));
+            peak = std::max (peak, std::abs (r));
+        }
+        const float relDb = mmc::linToDb (worst / peak);
+        // -70 dB = at most 0.003 dB magnitude difference; what is left is float rounding of the biquad's
+        // coefficients (poles very close to z = 1 at low frequencies), not a different response
+        check (relDb < -70.0f, juce::String ("SVF == RBJ biquad: ") + cs.name + " (difference " + juce::String (relDb, 1) + " dB)");
+    }
+    for (int t = 0; t < mmc::kNumTypes; ++t)
+    {
+        RefBiquad ref { mmc::emphasisFor ((mmc::CompressorType) t, kSr) };
+        mmc::Svf svf { mmc::emphasisSvfFor ((mmc::CompressorType) t, kSr) };
+        float worst = 0.0f;
+        for (float v : x) worst = std::max (worst, std::abs (ref.process (v) - svf.process (v)));
+        check (worst < 1e-4f, "Model emphasis " + juce::String (t) + ": SVF matches the drawn curve (" + juce::String (worst) + ")");
+    }
+
+    // Automation stress: the bell jumps between two extreme settings every 32 samples
+    {
+        const auto sig = sine (48000, 1000.0f, 0.5f);
+        const mmc::BiquadCoeffs bA = mmc::BiquadCoeffs::peak (kSr, 300.0, 8.0, 24.0), bB = mmc::BiquadCoeffs::peak (kSr, 9000.0, 0.3, -24.0);
+        const mmc::SvfCoeffs sA = mmc::SvfCoeffs::peak (kSr, 300.0, 8.0, 24.0), sB = mmc::SvfCoeffs::peak (kSr, 9000.0, 0.3, -24.0);
+        RefBiquad ref; mmc::Svf svf;
+        float refPeak = 0.0f, svfPeak = 0.0f;
+        for (size_t i = 0; i < sig.size(); ++i)
+        {
+            const bool a = (i / 32) % 2 == 0;
+            ref.c = a ? bA : bB;
+            svf.c = a ? sA : sB;
+            refPeak = std::max (refPeak, std::abs (ref.process (sig[i])));
+            svfPeak = std::max (svfPeak, std::abs (svf.process (sig[i])));
+        }
+        info ("automation stress, peak output: RBJ biquad " + juce::String (mmc::linToDb (refPeak), 1) + " dBFS, SVF "
+              + juce::String (mmc::linToDb (svfPeak), 1) + " dBFS (input -6 dBFS)");
+        check (std::isfinite (svfPeak) && svfPeak <= refPeak, "SVF stays calmer than the biquad under coefficient jumps");
+    }
+}
+
 static void testRobustness()
 {
     section ("Robustheit");
@@ -1619,6 +1701,7 @@ int main (int argc, char** argv)
     testMidSideTarget();
     testTransitions();
     testLookahead();
+    testSvf();
     testRobustness();
     testRealtime();
     testProcessorState();

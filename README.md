@@ -10,7 +10,7 @@ Er gehört zur Clarity-Suite und hat dasselbe Look-and-Feel wie [Clarity-XL](htt
 - **Richtung:** Down, Up (Upward mit Floor) oder Dual.
 - **Topologie:** Feed-Forward oder Feed-Back.
 - **Stereo:** L/R oder M/S, mit elliptischem Side-HPF.
-- **Detektor-EQ:** 3 Bänder; Sidechain intern oder extern; SC Listen.
+- **Detektor-EQ:** 3 Bänder als TPT-SVF (ruhig auch bei schneller Automation); Sidechain intern oder extern; SC Listen.
 - **Monitoring:** Diff-/Delta-Listen, Dry/Wet, Auto-Gain (Fast/Med/Slow).
 - **Lookahead:** Off/0.5/1/2 ms bei Digital, VCA, FET und PWM (Feed-Forward). Die Gain Reduction wird vor der Spitze eingeblendet und ist voll da, wenn sie ankommt. Bei Opto und Tube ist der Schalter ausgegraut.
 - **Oversampling:** Off/2x/4x/8x. Die Latenz ist konstant (158 Samples bei 48 kHz, inklusive Lookahead-Reserve) und ändert sich beim Umschalten nie.
@@ -34,7 +34,7 @@ build\MMCTests_artefacts\Release\MMCTests.exe
 JUCE wird in `./JUCE` gesucht, sonst in `../Clarity-XL/JUCE`.
 
 ## Tests
-Das Programm `MMCTests` umfasst 260 Prüfungen:
+Das Programm `MMCTests` umfasst 275 Prüfungen:
 - Formeln des Gain-Computers und Soft-Knee-C¹
 - Detektor-Ballistik
 - M/S und Sättigung (DC-frei)

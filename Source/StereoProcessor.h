@@ -42,6 +42,6 @@ public:
 private:
     double sampleRate = 48000.0;
     float lastFreq = -1.0f;
-    Biquad sideHpf;
+    Svf sideHpf;
 };
 } // namespace mmc::stereo

@@ -10,6 +10,7 @@ juce::StringArray autoGainSpeedChoices() { return { "Fast", "Med", "Slow" }; }
 juce::StringArray oversamplingChoices()  { return { "Off", "2x", "4x", "8x" }; }
 juce::StringArray msTargetChoices()      { return { "M+S", "Mid", "Side" }; }
 juce::StringArray scSourceChoices()      { return { "Internal", "External" }; }
+juce::StringArray lookaheadChoices()     { return { "Off", "0.5 ms", "1 ms", "2 ms" }; }
 
 namespace
 {
@@ -120,6 +121,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (makeFloat (id::upwardRatio, "Upward Ratio", logRange (1.0f, 20.0f), 2.0f, fmtRatio, parseNumber, ":1"));
     l.add (makeChoice (id::msTarget, "M/S Target", msTargetChoices(), 0));
     l.add (makeFloat (id::sideThreshold, "Side Threshold Offset", Range (-24.0f, 24.0f, 0.0f), 0.0f, fmtDb, parseNumber, "dB"));
+    l.add (makeChoice (id::lookahead, "Lookahead", lookaheadChoices(), 0));
     return l;
 }
 
@@ -173,6 +175,7 @@ ParameterSnapshot ParameterReader::read() const noexcept
     s.upwardRatio     = v[29];
     s.msTarget        = ri (v[30]);
     s.sideThreshold   = v[31];
+    s.lookahead       = ri (v[32]);
     return s.sanitized();
 }
 } // namespace mmc::params

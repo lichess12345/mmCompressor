@@ -49,7 +49,7 @@ const std::vector<FactoryPreset>& factory()
         { "M/S Master", { { type, 0 }, { stereoMode, 1 }, { threshold, -14 }, { ratio, 1.6f }, { knee, 10 }, { attack, 20 },
                           { release, 200 }, { channelLink, 100 }, { ellipticalFreq, 120 }, { peakRms, 1.0f }, { oversampling, 2 } } },
         { "Peak Catcher", { { type, 5 }, { threshold, -6 }, { ratio, 10 }, { knee, 2 }, { attack, 0.05f }, { release, 40 },
-                            { peakRms, 0.0f } } },
+                            { peakRms, 0.0f }, { lookahead, 2 } } },
         { "De-Esser (FET)", { { type, 2 }, { threshold, -30 }, { ratio, 6 }, { knee, 4 }, { attack, 0.5f }, { release, 60 },
                               { peakRms, 0.0f }, { eqLowGain, -24 }, { eqLowFreq, 500 }, { eqMidFreq, 7000 }, { eqMidGain, 12 },
                               { eqMidQ, 2 } } },

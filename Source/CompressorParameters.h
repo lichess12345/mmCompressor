@@ -42,14 +42,15 @@ inline constexpr const char* diff            = "diff";
 inline constexpr const char* upwardRatio     = "upwardRatio";  // v1.1: eigene Upward-Ratio im Dual-Modus
 inline constexpr const char* msTarget        = "msTarget";     // v1.2: M/S-Ziel M+S / Mid / Side
 inline constexpr const char* sideThreshold   = "sideThreshold";// v1.2: Side-Threshold relativ zu Mid
+inline constexpr const char* lookahead       = "lookahead";    // look-ahead time (choice), added in release 1.1.0
 } // namespace id
 
-inline constexpr std::array<const char*, 32> kAllIds {
+inline constexpr std::array<const char*, 33> kAllIds {
     id::type, id::direction, id::topology, id::stereoMode, id::ellipticalFreq, id::threshold, id::ratio,
     id::knee, id::attack, id::release, id::peakRms, id::channelLink, id::upwardFloor, id::inputGain,
     id::outputTrim, id::autoGainEnabled, id::autoGainSpeed, id::dryWet, id::oversampling, id::scSource,
     id::scListen, id::eqLowFreq, id::eqLowGain, id::eqMidFreq, id::eqMidQ, id::eqMidGain, id::eqHighFreq,
-    id::eqHighGain, id::diff, id::upwardRatio, id::msTarget, id::sideThreshold
+    id::eqHighGain, id::diff, id::upwardRatio, id::msTarget, id::sideThreshold, id::lookahead
 };
 
 juce::StringArray typeChoices();
@@ -60,6 +61,7 @@ juce::StringArray autoGainSpeedChoices();
 juce::StringArray oversamplingChoices();
 juce::StringArray scSourceChoices();
 juce::StringArray msTargetChoices();
+juce::StringArray lookaheadChoices();
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 

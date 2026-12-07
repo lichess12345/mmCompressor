@@ -7,6 +7,7 @@ All code is in `Source/`.
 |---|---|
 | `DspCommon.h` | Constants, enums, dB/linear helpers, coefficients |
 | `ParameterSnapshot.h` | POD holding all values of one block; `sanitized()` clamps everything |
+| `Lookahead.h` | Look-ahead gain shaping: linear fade-in of every reduction over the look-ahead window (after D. Rudrich's SimpleCompressor) |
 | `GainComputer.*` | Down/Up/Dual, C¹ soft knee, upward floor, max. +18 dB |
 | `Detector.*` | Level detector in the dB domain, model ballistics, peak/RMS, link |
 | `CompressorModels.*` | Model table (times, knee, emphasis), saturation curves, DC blocker |
@@ -29,9 +30,9 @@ All code is in `Source/`.
 ## Signal flow
 Input -> input gain -> (M/S encode) -> **detector**: internal or external sidechain -> model emphasis -> 3-band detector EQ -> peak/RMS -> model ballistics -> link.
 
-Then: **gain computer** (down/up/dual, soft knee) -> oversampling -> gain x signal -> model saturation -> downsampling -> (M/S decode) -> auto gain -> output trim -> dry/wet -> output.
+Then: **gain computer** (down/up/dual, soft knee) -> look-ahead gain shaping (audio delayed by the same time) -> oversampling -> gain x signal -> model saturation -> downsampling -> (M/S decode) -> auto gain -> output trim -> dry/wet -> output.
 
-Latency is a constant 62 samples (about 1.3 ms at 48 kHz) for every oversampling factor; the DAW compensates it.
+Latency is constant for every oversampling and look-ahead setting: 62 samples of oversampling headroom plus the largest look-ahead (2 ms), i.e. 158 samples (3.3 ms) at 48 kHz; the DAW compensates it.
 
 ## Real-time rules
 - All buffers are allocated in `prepareToPlay`; the audio thread never allocates (verified by a test that replaces `operator new`).

@@ -31,6 +31,12 @@ constexpr float kFlagFadeMs             = 10.0f;  // Diff / SC Listen / Auto-Gai
 constexpr float kParamSmoothMs          = 20.0f;  // kontinuierliche Parameter
 constexpr int   kMaxChannels            = 2;
 
+// Look-ahead choices (ms), index = parameter value. The largest one is always part of the
+// constant latency, so switching never changes what the host has to compensate.
+constexpr float kLookaheadMs[]          = { 0.0f, 0.5f, 1.0f, 2.0f };
+constexpr int   kNumLookahead           = 4;
+constexpr float kMaxLookaheadMs         = kLookaheadMs[kNumLookahead - 1];
+
 enum class CompressorType : int { Digital = 0, VCA, FET, Opto, Tube, PWM };
 enum class Direction      : int { Down = 0, Up, Dual };
 enum class Topology       : int { FeedForward = 0, FeedBack };

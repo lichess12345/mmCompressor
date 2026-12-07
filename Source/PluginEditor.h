@@ -44,8 +44,8 @@ private:
     // Rechtes Panel
     juce::TextButton diffBtn { juce::String (juce::CharPointer_UTF8 ("\xce\x94 Delta")) }, listenBtn { "SC Listen" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> diffAtt, listenAtt;
-    mmc::gui::ChoiceSegment directionSeg, topologySeg, stereoSeg, msTargetSeg;
-    juce::Label topologyLabel, stereoLabel;
+    mmc::gui::ChoiceSegment directionSeg, topologySeg, stereoSeg, msTargetSeg, lookaheadSeg;
+    juce::Label topologyLabel, stereoLabel, lookaheadLabel;
     mmc::gui::Knob threshold, ratio, knee, attack, release, upRatio;
     mmc::gui::Bar floorBar, linkBar, blendBar, hpfBar, mixBar, inputBar, outputBar, sideBar;
     juce::TextButton autoGainBtn { "AUTO GAIN" };

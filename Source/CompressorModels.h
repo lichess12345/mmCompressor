@@ -31,6 +31,8 @@ struct ModelProfile
     float kneeOffsetDb;
     float programFastScale; // Programmabhängig: Release-Faktor bei kurzen Transienten
     float programSlowScale; // Programmabhängig: Release-Faktor bei Dauersignal
+    bool lookahead;         // look-ahead available (fast, clean detectors); off for Opto and Tube,
+                            // whose character comes from letting the first transient through
 };
 
 const ModelProfile& profile (CompressorType type) noexcept;
@@ -38,6 +40,8 @@ const ModelProfile& profile (CompressorType type) noexcept;
 float effectiveKneeDb (CompressorType type, float kneeParamDb) noexcept;
 
 bool hasSaturation (CompressorType type) noexcept;
+
+inline bool supportsLookahead (CompressorType type) noexcept { return profile (type).lookahead; }
 
 // Statische Sättigungskennlinie (ohne DC-Behandlung). Für Digital/PWM: identity(x).
 float saturationCurve (CompressorType type, float x) noexcept;

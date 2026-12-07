@@ -25,6 +25,7 @@
 #include "CompressorModels.h"
 #include "Detector.h"
 #include "GainComputer.h"
+#include "Lookahead.h"
 #include "OversamplingStage.h"
 #include "ParameterSnapshot.h"
 #include "SidechainEQ.h"
@@ -61,11 +62,13 @@ struct SlotConfig
     StereoMode stereoMode = StereoMode::Classic;
     ScSource scSource = ScSource::Internal;
     int oversampling = 1;
+    int lookaheadSamples = 0;   // effective look-ahead (0 when the model or topology does not use it)
 
     bool operator== (const SlotConfig& o) const noexcept
     {
         return type == o.type && direction == o.direction && topology == o.topology
-            && stereoMode == o.stereoMode && scSource == o.scSource && oversampling == o.oversampling;
+            && stereoMode == o.stereoMode && scSource == o.scSource && oversampling == o.oversampling
+            && lookaheadSamples == o.lookaheadSamples;
     }
     bool operator!= (const SlotConfig& o) const noexcept { return ! (*this == o); }
 };
@@ -104,7 +107,7 @@ struct PerSampleParams
 class ProcessingSlot
 {
 public:
-    void prepare (double sampleRate, int maxBlockSize, int totalLatency);
+    void prepare (double sampleRate, int maxBlockSize, int totalLatency, int maxLookaheadSamples);
     void reset() noexcept;
 
     void setConfig (const SlotConfig& cfg) noexcept;          // wählt OS-Stufe, setzt Audio-Zustand zurück
@@ -131,6 +134,8 @@ private:
     stereo::StereoProcessor stereoProc;
     OversamplingStage oversampling;
     models::SaturationStage saturation[kMaxChannels];
+    LookaheadGain lookahead[kMaxChannels];   // shapes the gain, runs before the oversampling wrapper
+    IntegerDelay lookaheadDelay;             // delays the audio by the same look-ahead time
     IntegerDelay pad;
     IntegerDelay listenPad;   // SC Listen entsteht vor dem Oversampling: immer um die volle Gesamtlatenz verzögern
 
@@ -170,6 +175,9 @@ private:
     double sampleRate = 48000.0;
     int maxBlock = 512;
     int latency = 0;
+    int maxLookahead = 0;   // samples of the largest look-ahead choice (part of the constant latency)
+
+    int lookaheadSamplesFor (const ParameterSnapshot& s, int numScCh) const noexcept;
 
     ProcessingSlot slots[2];
     int active = 0;

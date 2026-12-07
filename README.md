@@ -12,7 +12,8 @@ Er gehört zur Clarity-Suite und hat dasselbe Look-and-Feel wie [Clarity-XL](htt
 - **Stereo:** L/R oder M/S, mit elliptischem Side-HPF.
 - **Detektor-EQ:** 3 Bänder; Sidechain intern oder extern; SC Listen.
 - **Monitoring:** Diff-/Delta-Listen, Dry/Wet, Auto-Gain (Fast/Med/Slow).
-- **Oversampling:** Off/2x/4x/8x. Die Latenz ist konstant (62 Samples) und ändert sich beim Umschalten nicht.
+- **Lookahead:** Off/0.5/1/2 ms bei Digital, VCA, FET und PWM (Feed-Forward). Die Gain Reduction wird vor der Spitze eingeblendet und ist voll da, wenn sie ankommt. Bei Opto und Tube ist der Schalter ausgegraut.
+- **Oversampling:** Off/2x/4x/8x. Die Latenz ist konstant (158 Samples bei 48 kHz, inklusive Lookahead-Reserve) und ändert sich beim Umschalten nie.
 - **Presets und Vergleich:** 12 Werks-Presets, eigene Presets (`Dokumente\mmCompressor Presets\*.mmcpreset`), A/B-Vergleich.
 
 ## Bauen
@@ -33,11 +34,12 @@ build\MMCTests_artefacts\Release\MMCTests.exe
 JUCE wird in `./JUCE` gesucht, sonst in `../Clarity-XL/JUCE`.
 
 ## Tests
-Das Programm `MMCTests` umfasst 205 Prüfungen:
+Das Programm `MMCTests` umfasst 260 Prüfungen:
 - Formeln des Gain-Computers und Soft-Knee-C¹
 - Detektor-Ballistik
 - M/S und Sättigung (DC-frei)
-- Latenz und Diff-Nulltest (< -90 dBFS) bei allen Oversampling-Stufen
+- Latenz und Diff-Nulltest (< -90 dBFS) bei allen Oversampling- und Lookahead-Stufen
+- Lookahead: Rampenverlauf, Transienten-Fang, wirkungslos bei Opto/Tube/Feed-Back
 - Sidechain
 - knackfreie Zustandswechsel
 - Robustheit (NaN, Stille, Extremwerte)

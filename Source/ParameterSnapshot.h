@@ -18,6 +18,7 @@ struct ParameterSnapshot
     int autoGainSpeed = (int) AutoGainSpeed::Med;
     int msTarget = 0;              // nur M/S: 0 = M+S, 1 = nur Mid, 2 = nur Side
     float sideThreshold = 0.0f;    // nur M/S: Side-Threshold = Threshold + Offset (dB)
+    int lookahead = 0;             // index into kLookaheadMs (0 = off)
 
     float ellipticalFreq = 80.0f, threshold = -18.0f, ratio = 4.0f, knee = 6.0f, attack = 5.0f, release = 80.0f;
     float peakRms = 0.3f, channelLink = 1.0f, upwardFloor = -60.0f, upwardRatio = 2.0f;
@@ -44,6 +45,7 @@ struct ParameterSnapshot
         s.autoGainSpeed = ci (s.autoGainSpeed, 2);
         s.msTarget      = ci (s.msTarget, 2);
         s.sideThreshold = cf (s.sideThreshold, -24.0f, 24.0f, 0.0f);
+        s.lookahead     = ci (s.lookahead, kNumLookahead - 1);
 
         s.ellipticalFreq = cf (s.ellipticalFreq, 20.0f, 300.0f, d.ellipticalFreq);
         s.threshold      = cf (s.threshold, -60.0f, 0.0f, d.threshold);

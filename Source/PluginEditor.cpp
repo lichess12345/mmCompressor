@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "CompressorModels.h"
 #include "Presets.h"
 
 using namespace mmc::gui::colours;
@@ -22,6 +23,7 @@ CompressorMainView::CompressorMainView (MultiModeCompressorProcessor& p)
       topologySeg (param (apvts, pid::topology), { "FEED-FWD", "FEED-BACK" }, "block"),
       stereoSeg (param (apvts, pid::stereoMode), { "L / R", "M / S" }, "block"),
       msTargetSeg (param (apvts, pid::msTarget), { "M+S", "MID", "SIDE" }, "block"),
+      lookaheadSeg (param (apvts, pid::lookahead), { "OFF", "0.5", "1", "2 ms" }, "block"),
       threshold (apvts, pid::threshold, "Threshold"),
       ratio (apvts, pid::ratio, "Ratio"),
       knee (apvts, pid::knee, "Knee / Curve"),
@@ -63,7 +65,7 @@ CompressorMainView::CompressorMainView (MultiModeCompressorProcessor& p)
     osBox.setTooltip ("Oversampling fuer Gain Reduction und Saettigung. Die Latenz bleibt in jeder Stufe gleich.");
     addAndMakeVisible (osBox);
     osAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, pid::oversampling, osBox);
-    for (auto* l : { &osLabel, &abLabel, &topologyLabel, &stereoLabel })
+    for (auto* l : { &osLabel, &abLabel, &topologyLabel, &stereoLabel, &lookaheadLabel })
     {
         l->setFont (juce::Font (juce::FontOptions (10.0f)));
         l->setJustificationType (juce::Justification::centredLeft);
@@ -73,6 +75,7 @@ CompressorMainView::CompressorMainView (MultiModeCompressorProcessor& p)
     abLabel.setText ("A / B", juce::dontSendNotification);
     topologyLabel.setText ("TOPOLOGY", juce::dontSendNotification);
     stereoLabel.setText ("STEREO", juce::dontSendNotification);
+    lookaheadLabel.setText ("LOOKAHEAD", juce::dontSendNotification);
 
     for (auto* b : { &aBtn, &bBtn, &copyBtn })
     {
@@ -101,7 +104,7 @@ CompressorMainView::CompressorMainView (MultiModeCompressorProcessor& p)
 
     for (auto* c : std::initializer_list<juce::Component*> { &directionSeg, &topologySeg, &stereoSeg, &threshold, &ratio, &knee,
                                                              &attack, &release, &upRatio, &floorBar, &linkBar, &blendBar, &hpfBar, &mixBar,
-                                                             &inputBar, &outputBar, &agSpeedSeg, &msTargetSeg, &sideBar, &scSourceSeg, &midQBar, &eqView })
+                                                             &inputBar, &outputBar, &agSpeedSeg, &msTargetSeg, &lookaheadSeg, &sideBar, &scSourceSeg, &midQBar, &eqView })
         addAndMakeVisible (*c);
     directionSeg.setTooltips ({ "Downward: oberhalb des Thresholds absenken", "Upward: unterhalb des Thresholds anheben (bis Floor, max. +18 dB)",
                                 "Dual: beides am selben Threshold (Ratio = Absenken, Upward = Anheben)" });
@@ -112,6 +115,9 @@ CompressorMainView::CompressorMainView (MultiModeCompressorProcessor& p)
     linkBar.slider.setTooltip ("Channel Link. 100 % = beide Kanaele gleich stark regeln. Bei M/S unter 100 %: Mid wird staerker komprimiert als Side, das Stereobild wird breiter.");
     sideBar.slider.setTooltip ("M/S: Threshold der Side relativ zum Threshold (Mid). +6 dB = Side wird spaeter komprimiert.");
     knee.slider.setTooltip ("Knee-Breite. Bei FET, Opto und Tube formt der Regler zusaetzlich die Modellkruemmung.");
+    lookaheadSeg.setTooltips ({ "Lookahead aus", "Gain Reduction 0.5 ms vor der Spitze einblenden",
+                                "Gain Reduction 1 ms vor der Spitze einblenden",
+                                "Gain Reduction 2 ms vor der Spitze einblenden (faengt auch die schnellsten Transienten)" });
 
     autoGainBtn.setClickingTogglesState (true);
     autoGainBtn.setComponentID ("block");
@@ -282,6 +288,25 @@ void CompressorMainView::timerCallback()
     sideBar.setAlpha (ms && msTarget != 1 ? 1.0f : 0.35f);
     agSpeedSeg.setAlpha (agOn ? 1.0f : 0.45f);
 
+    // Look-ahead only where the DSP uses it: fast models, and a detector that sees the input
+    // (not Feed-Back on the internal signal). Same rule as MultiModeCompressorDSP::lookaheadSamplesFor.
+    {
+        const auto type = (mmc::CompressorType) juce::roundToInt (apvts.getRawParameterValue (pid::type)->load());
+        const bool feedBack = juce::roundToInt (apvts.getRawParameterValue (pid::topology)->load()) == 1;
+        const bool externalSc = juce::roundToInt (apvts.getRawParameterValue (pid::scSource)->load()) == 1
+                                && ! m.sidechainMissing.load();
+        const bool active = mmc::models::supportsLookahead (type) && ! (feedBack && ! externalSc);
+        if (lookaheadSeg.isEnabled() != active)
+        {
+            lookaheadSeg.setEnabled (active);
+            lookaheadSeg.setAlpha (active ? 1.0f : 0.35f);
+            lookaheadLabel.setAlpha (active ? 1.0f : 0.35f);
+            lookaheadLabel.setTooltip (active ? juce::String()
+                                              : "Lookahead gibt es nur bei Digital, VCA, FET und PWM im Feed-Forward-Betrieb "
+                                                "(Opto und Tube leben vom ersten Transienten; bei Feed-Back hoert der Detektor den Ausgang).");
+        }
+    }
+
     // Detector-EQ-Kurve: enthält die Typ-Emphasis, also bei Typ- oder EQ-Änderung (auch Automation) neu zeichnen
     {
         float key = 0.0f;
@@ -311,7 +336,7 @@ void CompressorMainView::paint (juce::Graphics& g)
     g.setColour (accent); g.drawText ("mm", 18, 10, prefixW + 2, 28, juce::Justification::left);
     g.setColour (text); g.drawText ("COMPRESSOR", 18 + prefixW + 1, 10, 160, 28, juce::Justification::left);
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
-    g.setColour (textDim); g.drawText ("v1.0.0", 18, 34, 60, 12, juce::Justification::left);
+    g.setColour (textDim); g.drawText ("v1.1.0", 18, 34, 60, 12, juce::Justification::left);
 
     // Sidechain-Leiste
     {
@@ -396,8 +421,10 @@ void CompressorMainView::resized()
         stereoSeg.setBounds (x0, 536, colW, 22);
         msTargetSeg.setBounds (x0, 564, colW, 22);
         sideBar.setBounds (x0, 594, colW, 40);
-        // Upward-Ratio (Dual) rechts neben STEREO
-        upRatio.setBounds (x0 + colW + 12 + (colW - 72) / 2, 516, 72, 92);
+        // Upward-Ratio (Dual) rechts neben STEREO, darunter Lookahead
+        upRatio.setBounds (x0 + colW + 12 + (colW - 72) / 2, 514, 72, 84);
+        lookaheadLabel.setBounds (x0 + colW + 12, 602, colW, 14);
+        lookaheadSeg.setBounds (x0 + colW + 12, 618, colW, 22);
 
         autoGainBtn.setBounds (x0 + w - 186, 648, 84, 22);
         agSpeedSeg.setBounds (x0 + w - 98, 648, 98, 22);

@@ -12,10 +12,12 @@
 #include <cstdlib>
 #include <new>
 #include <random>
+#include <tuple>
 
 #include "CompressorModels.h"
 #include "CompressorParameters.h"
 #include "GainComputer.h"
+#include "Lookahead.h"
 #include "MultiModeCompressorDSP.h"
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
@@ -810,6 +812,7 @@ static void testTransitions()
     { auto s = seq.back(); s.topology = 1; seq.push_back (s); s.topology = 0; seq.push_back (s); }
     { auto s = seq.back(); s.stereoMode = 1; seq.push_back (s); s.stereoMode = 0; seq.push_back (s); }
     for (int os = 0; os < 4; ++os) { auto s = seq.back(); s.oversampling = os; seq.push_back (s); }
+    for (int la : { 3, 1, 0 }) { auto s = seq.back(); s.lookahead = la; seq.push_back (s); }
     { auto s = seq.back(); s.diff = true; seq.push_back (s); s.diff = false; s.scListen = true; seq.push_back (s); s.scListen = false; seq.push_back (s); }
 
     std::vector<float> outL ((size_t) n);
@@ -849,6 +852,140 @@ static void testTransitions()
     bool fin = true;
     for (auto v : io[0]) fin &= std::isfinite (v);
     check (fin, "Wechselsequenz inkl. Diff/SC Listen endlich");
+}
+
+// =============================================================================================
+// Look-ahead: constant latency, transparent when idle, catches transients, inactive where it
+// does not belong (Opto, Tube, internal Feed-Back), unit tests of the gain shaper itself.
+static void testLookahead()
+{
+    section ("Lookahead");
+    const int n = (int) kSr;
+
+    // ---- LookaheadGain on its own ----
+    {
+        mmc::LookaheadGain la;
+        la.prepare (16);
+        la.setDelay (4);
+        // A single -10 dB reduction must ramp in over 4 samples and arrive in full after 4 samples
+        std::vector<float> outDb;
+        for (int i = 0; i < 12; ++i)
+            outDb.push_back (la.process (i == 4 ? -10.0f : 0.0f));
+        const float expect[] = { 0, 0, 0, 0, -2, -4, -6, -8, -10, 0, 0, 0 };
+        float worst = 0.0f;
+        for (int i = 0; i < 12; ++i) worst = std::max (worst, std::abs (outDb[(size_t) i] - expect[i]));
+        check (worst < 1e-5f, "LookaheadGain: linear fade-in, full reduction on time (error " + juce::String (worst) + ")");
+
+        // Upward gain is only delayed, never shaped
+        la.setDelay (3);
+        float upWorst = 0.0f;
+        for (int i = 0; i < 10; ++i)
+        {
+            const float o = la.process (i == 2 ? 6.0f : 0.0f);
+            upWorst = std::max (upWorst, std::abs (o - (i == 5 ? 6.0f : 0.0f)));
+        }
+        check (upWorst < 1e-6f, "LookaheadGain: upward gain only delayed");
+
+        // Early stop must give the same result as the brute-force definition (random input)
+        la.setDelay (7);
+        std::mt19937 rng (5);
+        std::uniform_real_distribution<float> u (-30.0f, 6.0f);
+        std::vector<float> in (400);
+        for (auto& v : in) v = u (rng);
+        float bfWorst = 0.0f;
+        for (int t = 0; t < (int) in.size(); ++t)
+        {
+            const float got = la.process (in[(size_t) t]);
+            const int src = t - 7;   // sample leaving the delay line now
+            if (src < 0) continue;
+            float deepest = 0.0f;
+            for (int k = 0; k <= 7 && src + k < (int) in.size() && src + k <= t; ++k)
+                deepest = std::min (deepest, std::min (in[(size_t) (src + k)], 0.0f) * (1.0f - (float) k / 8.0f));
+            bfWorst = std::max (bfWorst, std::abs (got - (deepest + std::max (in[(size_t) src], 0.0f))));
+        }
+        check (bfWorst < 1e-4f, "LookaheadGain == brute-force ramp minimum (error " + juce::String (bfWorst) + ")");
+    }
+
+    // ---- Latency is the same for every look-ahead, model and oversampling setting ----
+    {
+        bool allOk = true;
+        int L = 0;
+        for (int t : { 0, 3 })
+            for (int la = 0; la < mmc::kNumLookahead; ++la)
+                for (int os = 0; os < 4; ++os)
+                {
+                    mmc::MultiModeCompressorDSP dsp;
+                    dsp.prepare (kSr, 512);
+                    L = dsp.getLatencySamples();
+                    auto s = neutral();
+                    s.type = t; s.lookahead = la; s.oversampling = os;
+                    Buffers in { std::vector<float> ((size_t) 8000, 0.0f) };
+                    in[0][1000] = 1.0f;
+                    auto out = run (dsp, s, in, 1, 1);
+                    int arg = 0;
+                    for (int i = 0; i < 8000; ++i) if (std::abs (out[0][(size_t) i]) > std::abs (out[0][(size_t) arg])) arg = i;
+                    allOk &= arg - 1000 == L;
+                }
+        info ("constant latency " + juce::String (L) + " samples (" + juce::String (1000.0 * L / kSr, 2) + " ms)");
+        check (allOk, "Latency constant for all look-ahead / model / oversampling settings");
+        check (L == 62 + (int) std::lround (mmc::kMaxLookaheadMs * 0.001 * kSr), "Latency = oversampling (62) + max look-ahead");
+    }
+
+    // ---- Transparent at 0 dB gain change: delta null test with look-ahead on ----
+    for (int os : { 0, 3 })
+    {
+        mmc::MultiModeCompressorDSP dsp;
+        dsp.prepare (kSr, 512);
+        auto s = neutral();
+        s.lookahead = mmc::kNumLookahead - 1; s.oversampling = os; s.diff = true;
+        auto a = sine (n, 1000.0f, 0.4f), b = sine (n, 63.0f, 0.3f, kSr, 1.0f);
+        for (int i = 0; i < n; ++i) a[(size_t) i] += b[(size_t) i];
+        auto res = run (dsp, s, Buffers { a, a }, 2, 2);
+        const float r = rmsDb (res[0], n / 2, n);
+        check (r < -90.0f, "Delta null test with 2 ms look-ahead < -90 dBFS (OS " + juce::String (1 << os) + "x: " + juce::String (r, 1) + " dBFS)");
+    }
+
+    // ---- Catches the first transient: burst from silence, fastest attack, peak detection ----
+    auto burstOvershootDb = [&] (int type, int lookahead)
+    {
+        mmc::MultiModeCompressorDSP dsp;
+        dsp.prepare (kSr, 512);
+        mmc::ParameterSnapshot s;
+        s.type = type; s.threshold = -20.0f; s.ratio = 20.0f; s.knee = 0.0f;
+        s.attack = 0.01f; s.release = 200.0f; s.peakRms = 0.0f; s.oversampling = 0; s.lookahead = lookahead;
+        const int onset = n / 4;
+        std::vector<float> x ((size_t) n, 0.0f);
+        for (int i = onset; i < n; ++i)   // cosine burst: the very first sample is a full-scale peak
+            x[(size_t) i] = std::cos (2.0f * juce::MathConstants<float>::pi * 1000.0f * (float) (i - onset) / (float) kSr);
+        auto out = run (dsp, s, Buffers { x }, 1, 1);
+        const int L = dsp.getLatencySamples();
+        const float firstMs = peakDb (out[0], onset + L, onset + L + (int) (0.001 * kSr));
+        const float settled = peakDb (out[0], onset + L + (int) (0.1 * kSr), onset + L + (int) (0.2 * kSr));
+        return firstMs - settled;
+    };
+    {
+        const float off = burstOvershootDb (0, 0), on = burstOvershootDb (0, mmc::kNumLookahead - 1);
+        info ("Digital, attack 0.01 ms: first-transient overshoot " + juce::String (off, 1) + " dB without, "
+              + juce::String (on, 1) + " dB with 2 ms look-ahead");
+        // The rest (< 1.5 dB) is the detector settling within its first 2-3 samples, not the look-ahead
+        check (off > 6.0f && on < 1.5f && on < off - 12.0f, "Look-ahead catches the first transient");
+        const float fetOn = burstOvershootDb (2, mmc::kNumLookahead - 1), fetOff = burstOvershootDb (2, 0);
+        check (fetOn < fetOff - 3.0f, "FET: look-ahead lowers the transient overshoot ("
+               + juce::String (fetOff, 1) + " -> " + juce::String (fetOn, 1) + " dB)");
+    }
+
+    // ---- Inactive for Opto, Tube and internal Feed-Back: bit-identical output ----
+    auto render = [&] (int type, int topology, int lookahead)
+    {
+        mmc::MultiModeCompressorDSP dsp;
+        dsp.prepare (kSr, 512);
+        mmc::ParameterSnapshot s;
+        s.type = type; s.topology = topology; s.threshold = -30.0f; s.ratio = 6.0f; s.lookahead = lookahead;
+        return run (dsp, s, Buffers { noise (n / 2, 0.5f), noise (n / 2, 0.5f, 7) }, 2, 2);
+    };
+    for (auto [type, topo, name] : { std::tuple { 3, 0, "Opto" }, std::tuple { 4, 0, "Tube" }, std::tuple { 1, 1, "VCA Feed-Back" } })
+        check (render (type, topo, 0) == render (type, topo, mmc::kNumLookahead - 1), juce::String (name) + ": look-ahead has no effect");
+    check (render (1, 0, 0) != render (1, 0, mmc::kNumLookahead - 1), "VCA Feed-Forward: look-ahead is active");
 }
 
 static void testRobustness()
@@ -949,7 +1086,7 @@ static void testRealtime()
                 {
                     mmc::ParameterSnapshot s;
                     s.type = t; s.oversampling = os; s.stereoMode = ms; s.scSource = src; s.direction = (t + os) % 3;
-                    s.topology = ms; s.autoGainEnabled = true; s.diff = (t == 2);
+                    s.topology = ms; s.autoGainEnabled = true; s.diff = (t == 2); s.lookahead = (t + os) % mmc::kNumLookahead;
                     for (int k = 0; k < 6; ++k)
                         dsp.process (s, ch, 2, 2, scp, 2, 300 + k * 211);  // inkl. Bloecke > maxBlock (Chunking)
                 }
@@ -1279,10 +1416,10 @@ static void testProcessorState()
     section ("Prozessor, Parameter, State");
     MultiModeCompressorProcessor a;
     auto& st = a.getState();
-    check (a.getParameters().size() == 32, "genau 32 Parameter (" + juce::String (a.getParameters().size()) + ")");
+    check (a.getParameters().size() == 33, "genau 33 Parameter (" + juce::String (a.getParameters().size()) + ")");
     bool allIds = true;
     for (auto* pid : mmc::params::kAllIds) allIds &= st.getParameter (pid) != nullptr;
-    check (allIds, "alle 32 IDs vorhanden");
+    check (allIds, "alle 33 IDs vorhanden");
 
     // Defaults laut Abschnitt 12
     const auto def = mmc::ParameterSnapshot {};
@@ -1302,7 +1439,8 @@ static void testProcessorState()
         { "dryWet", near (s.dryWet, 1.0f) }, { "eqLowFreq", near (s.eqLowFreq, 80.0f) }, { "eqLowGain", near (s.eqLowGain, 0.0f) },
         { "eqMidFreq", near (s.eqMidFreq, 2000.0f) }, { "eqMidQ", near (s.eqMidQ, 1.0f) }, { "eqMidGain", near (s.eqMidGain, 0.0f) },
         { "eqHighFreq", near (s.eqHighFreq, 8000.0f) }, { "eqHighGain", near (s.eqHighGain, 0.0f) },
-        { "upwardRatio", near (s.upwardRatio, 2.0f) }, { "msTarget", s.msTarget == 0 }, { "sideThreshold", near (s.sideThreshold, 0.0f) }
+        { "upwardRatio", near (s.upwardRatio, 2.0f) }, { "msTarget", s.msTarget == 0 }, { "sideThreshold", near (s.sideThreshold, 0.0f) },
+        { "lookahead", s.lookahead == 0 }
     };
     for (const auto& [name, ok] : defaults)
         check (ok, juce::String ("Default ") + name + " entspricht der Spezifikation");
@@ -1328,6 +1466,28 @@ static void testProcessorState()
         worst = std::max (worst, d);
     }
     check (worst < 1e-6f, "State Save/Load Roundtrip (" + juce::String (worst) + ")");
+
+    // A project saved before the look-ahead existed has no "lookahead" entry: it must load as Off
+    {
+        MultiModeCompressorProcessor old;
+        old.getState().getParameter (mmc::params::id::lookahead)->setValueNotifyingHost (1.0f);
+        old.getState().getParameter (mmc::params::id::ratio)->setValueNotifyingHost (0.9f);
+        juce::MemoryBlock saved;
+        old.getStateInformation (saved);
+        auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), (int) saved.getSize());
+        if (auto* e = xml->getChildByAttribute ("id", mmc::params::id::lookahead))
+            xml->removeChildElement (e, true);
+        juce::MemoryBlock legacy;
+        juce::AudioProcessor::copyXmlToBinary (*xml, legacy);
+
+        MultiModeCompressorProcessor fresh;
+        fresh.setStateInformation (legacy.getData(), (int) legacy.getSize());
+        mmc::params::ParameterReader fr;
+        fr.bind (fresh.getState());
+        const auto fs = fr.read();
+        check (fs.lookahead == 0 && std::abs (fresh.getState().getParameter (mmc::params::id::ratio)->getValue() - 0.9f) < 1e-3f,
+               "Legacy state without look-ahead loads with look-ahead Off, other values kept");
+    }
 
     // Presets
     for (const auto& p : mmc::presets::factory())
@@ -1458,6 +1618,7 @@ int main (int argc, char** argv)
     testSidechain();
     testMidSideTarget();
     testTransitions();
+    testLookahead();
     testRobustness();
     testRealtime();
     testProcessorState();

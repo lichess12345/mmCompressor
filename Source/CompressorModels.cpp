@@ -4,13 +4,13 @@ namespace mmc::models
 {
 namespace
 {
-//                                     ballistics                    att    rel   kneeS kneeO  progF progS
-constexpr ModelProfile kDigital { Ballistics::Exponential,      1.0f,  1.0f, 1.0f,  0.0f, 1.0f, 1.0f };
-constexpr ModelProfile kVca     { Ballistics::LinearRelease,    1.0f,  1.0f, 1.0f,  0.0f, 1.0f, 1.0f };
-constexpr ModelProfile kFet     { Ballistics::ProgramDependent, 0.5f,  1.0f, 1.0f,  4.0f, 0.5f, 2.0f };
-constexpr ModelProfile kOpto    { Ballistics::OptoTwoStage,     1.5f,  1.0f, 1.5f,  6.0f, 1.0f, 1.0f };
-constexpr ModelProfile kTube    { Ballistics::ProgramSoft,      1.5f,  1.2f, 2.0f, 12.0f, 0.8f, 1.6f };
-constexpr ModelProfile kPwm     { Ballistics::Exponential,      0.25f, 1.0f, 1.0f,  0.0f, 1.0f, 1.0f };
+//                                     ballistics                    att    rel   kneeS kneeO  progF progS  look-ahead
+constexpr ModelProfile kDigital { Ballistics::Exponential,      1.0f,  1.0f, 1.0f,  0.0f, 1.0f, 1.0f, true  };
+constexpr ModelProfile kVca     { Ballistics::LinearRelease,    1.0f,  1.0f, 1.0f,  0.0f, 1.0f, 1.0f, true  };
+constexpr ModelProfile kFet     { Ballistics::ProgramDependent, 0.5f,  1.0f, 1.0f,  4.0f, 0.5f, 2.0f, true  };
+constexpr ModelProfile kOpto    { Ballistics::OptoTwoStage,     1.5f,  1.0f, 1.5f,  6.0f, 1.0f, 1.0f, false };
+constexpr ModelProfile kTube    { Ballistics::ProgramSoft,      1.5f,  1.2f, 2.0f, 12.0f, 0.8f, 1.6f, false };
+constexpr ModelProfile kPwm     { Ballistics::Exponential,      0.25f, 1.0f, 1.0f,  0.0f, 1.0f, 1.0f, true  };
 
 // C¹-stetige, beschränkte Bausteine: innerhalb |x| <= 1 exakt x³ bzw. x²,
 // außerhalb lineare Fortsetzung mit passender Steigung (kein Überschwingen, monoton).

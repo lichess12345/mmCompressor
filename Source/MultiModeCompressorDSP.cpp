@@ -53,7 +53,7 @@ void IntegerDelay::process (int ch, const float* in, float* out, int n) noexcept
 // =====================================================================================
 // ProcessingSlot
 // =====================================================================================
-void ProcessingSlot::prepare (double sr, int maxBlockSize, int latencyTotal)
+void ProcessingSlot::prepare (double sr, int maxBlockSize, int latencyTotal, int maxLookaheadSamples)
 {
     sampleRate = sr;
     totalLatency = latencyTotal;
@@ -62,6 +62,8 @@ void ProcessingSlot::prepare (double sr, int maxBlockSize, int latencyTotal)
     for (auto& d : detectors) d.prepare (sr);
     stereoProc.prepare (sr);
     oversampling.prepare (sr, maxBlockSize);
+    for (auto& la : lookahead) la.prepare (maxLookaheadSamples);
+    lookaheadDelay.prepare (maxLookaheadSamples);
     pad.prepare (latencyTotal);
     listenPad.prepare (latencyTotal);
     listenPad.setDelay (latencyTotal);
@@ -84,6 +86,8 @@ void ProcessingSlot::reset() noexcept
     stereoProc.reset();
     oversampling.reset();
     for (auto& s : saturation) s.reset();
+    for (auto& la : lookahead) la.reset();
+    lookaheadDelay.reset();
     pad.reset();
     listenPad.reset();
     for (int c = 0; c < kMaxChannels; ++c)
@@ -98,7 +102,11 @@ void ProcessingSlot::setConfig (const SlotConfig& cfg) noexcept
 {
     config = cfg;
     oversampling.setSetting (cfg.oversampling);
-    pad.setDelay (totalLatency - oversampling.getLatencySamples (oversampling.getSetting()));
+    for (auto& la : lookahead) la.setDelay (cfg.lookaheadSamples);
+    lookaheadDelay.setDelay (cfg.lookaheadSamples);
+    lookaheadDelay.reset();
+    // Look-ahead + oversampling + pad always add up to the constant total latency
+    pad.setDelay (totalLatency - oversampling.getLatencySamples (oversampling.getSetting()) - cfg.lookaheadSamples);
     pad.reset();
     for (auto& s : saturation)
         s.prepare (oversampling.getProcessingRate());
@@ -150,6 +158,7 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
     const bool feedback = ! external && config.topology == Topology::FeedBack;
 
     const float maxStepDb = kFeedbackMaxStepDb48k * (float) (48000.0 / sampleRate);
+    const bool useLookahead = config.lookaheadSamples > 0;
     gain::CurveParams cp;
     cp.direction = config.direction;
 
@@ -220,7 +229,8 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
                 gDb = std::clamp (gDb, prevGainDb[c] - maxStepDb, prevGainDb[c] + maxStepDb);
             prevGainDb[c] = gDb;
 
-            const float gl = dbToLin (gDb);
+            // Look-ahead is never active with Feed-Back, so fbPrev always sees the undelayed gain
+            const float gl = dbToLin (useLookahead ? lookahead[c].process (gDb) : gDb);
             g[c][i] = gl;
             // Feed-Back: Signal nach der Gain-Reduction, wirkt erst im nächsten Sample (1-Sample-Delay)
             fbPrev[c] = flushDenormal (w[c][i] * gl);
@@ -229,6 +239,11 @@ void ProcessingSlot::process (const float* const* in, int numCh, const float* co
                 gainPeakDb[c] = gDb;
         }
     }
+
+    // Look-ahead: the audio waits for its (already shaped) gain
+    if (useLookahead)
+        for (int c = 0; c < numCh; ++c)
+            lookaheadDelay.process (c, w[c], w[c], n);
 
     if (numCh == 1)
     {
@@ -281,15 +296,16 @@ void MultiModeCompressorDSP::prepare (double sr, int maxBlockSize)
     sampleRate = sr > 1.0 ? sr : 48000.0;
     maxBlock = std::max (16, maxBlockSize);
 
-    // Gesamtlatenz = größte Oversampling-Latenz (konstant für alle Einstellungen)
+    // Total latency = largest oversampling latency + largest look-ahead (constant for all settings)
+    maxLookahead = (int) std::lround (kMaxLookaheadMs * 0.001 * sampleRate);
     {
         OversamplingStage probe;
         probe.prepare (sampleRate, maxBlock);
-        latency = probe.getMaxLatencySamples();
+        latency = probe.getMaxLatencySamples() + maxLookahead;
     }
 
     for (auto& s : slots)
-        s.prepare (sampleRate, maxBlock, latency);
+        s.prepare (sampleRate, maxBlock, latency, maxLookahead);
 
     dryDelay.prepare (latency);
     dryDelay.setDelay (latency);
@@ -327,6 +343,18 @@ void MultiModeCompressorDSP::reset() noexcept
     waveCounter = 0;
     waveIn = waveOut = waveGain = 0.0f;
     scSilentSamples = 0;
+}
+
+int MultiModeCompressorDSP::lookaheadSamplesFor (const ParameterSnapshot& s, int numScCh) const noexcept
+{
+    // Look-ahead needs a detector that sees the input before the gain stage: not with Feed-Back on the
+    // internal signal (the detector listens to the output), and not for models that do not offer it.
+    const bool externalSc = s.scSource == (int) ScSource::External && numScCh > 0;
+    const bool feedback = s.topology == (int) Topology::FeedBack && ! externalSc;
+    if (feedback || ! models::supportsLookahead ((CompressorType) s.type))
+        return 0;
+    const int samples = (int) std::lround (kLookaheadMs[s.lookahead] * 0.001 * sampleRate);
+    return std::clamp (samples, 0, maxLookahead);
 }
 
 void MultiModeCompressorDSP::handleConfigChange (const SlotConfig& target) noexcept
@@ -427,6 +455,7 @@ void MultiModeCompressorDSP::process (const ParameterSnapshot& snapshot, float* 
     target.stereoMode = numCh == 2 ? (StereoMode) s.stereoMode : StereoMode::Classic; // Mono-Fallback
     target.scSource = (ScSource) s.scSource;
     target.oversampling = s.oversampling;
+    target.lookaheadSamples = lookaheadSamplesFor (s, numScCh);
     handleConfigChange (target);
     firstBlock = false;
 

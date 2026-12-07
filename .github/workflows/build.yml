@@ -62,8 +62,9 @@ jobs:
   test:
     name: Tests (Linux)
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Linux dependencies
         run: |
@@ -95,19 +96,22 @@ jobs:
     name: Build (${{ matrix.platform }})
     needs: meta
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             platform: Windows
-          - os: macos-latest
+          # Intel runner: Xcode builds the Universal binary (arm64 + x86_64) there just as well, and the
+          # arm64 macOS pool often has long queues ("job was not acquired by Runner", Dec 2026)
+          - os: macos-15-intel
             platform: macOS
           - os: ubuntu-22.04
             platform: Linux
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -177,7 +181,7 @@ jobs:
           ls -la
           echo "zip=dist/${NAME}.zip" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ${{ env.PRODUCT_NAME }}-${{ matrix.platform }}
           path: ${{ steps.pkg.outputs.zip }}
@@ -192,7 +196,7 @@ jobs:
     needs: [meta, test, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: release
           merge-multiple: true

@@ -29,7 +29,7 @@ private:
     void update (float value);
 };
 
-// Rotary knob: label on top, value below (as in Clarity-XL)
+// Rotary knob: label on top, value below (as in EasyAudio, formerly Clarity-XL)
 class Knob : public juce::Component
 {
 public:
@@ -42,7 +42,7 @@ private:
     juce::AudioProcessorValueTreeState::SliderAttachment attachment;
 };
 
-// Bar: label on top, slider with value on the right (as in Clarity-XL)
+// Bar: label on top, slider with value on the right (as in EasyAudio, formerly Clarity-XL)
 class Bar : public juce::Component
 {
 public:

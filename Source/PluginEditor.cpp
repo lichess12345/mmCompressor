@@ -328,10 +328,10 @@ void CompressorMainView::paint (juce::Graphics& g)
     using namespace mmc::gui;
     g.fillAll (bg);
 
-    // Title (suite style as in Clarity-XL)
+    // Title (suite style as in EasyAudio, formerly Clarity-XL)
     const auto titleFont = juce::Font (juce::FontOptions (20.0f, juce::Font::bold));
     g.setFont (titleFont);
-    // "mmCOMPRESSOR": prefix in the accent colour, name in capitals as in Clarity-XL
+    // "mmCOMPRESSOR": prefix in the accent colour, name in capitals as in EasyAudio, formerly Clarity-XL
     const int prefixW = (int) std::ceil (juce::GlyphArrangement::getStringWidth (titleFont, "mm"));
     g.setColour (accent); g.drawText ("mm", 18, 10, prefixW + 2, 28, juce::Justification::left);
     g.setColour (text); g.drawText ("COMPRESSOR", 18 + prefixW + 1, 10, 160, 28, juce::Justification::left);

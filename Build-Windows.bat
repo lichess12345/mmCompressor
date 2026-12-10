@@ -47,10 +47,11 @@ if not defined CMAKE (
 echo [2/6] CMake: %CMAKE%
 echo CMAKE: %CMAKE% >> "%LOG%"
 
-:: ---- 3) JUCE (eigener Ordner oder der von Clarity-XL) ----
+:: ---- 3) JUCE (own folder or the one of EasyAudio / Clarity-XL) ----
 where git >nul 2>&1 || set "PATH=%PATH%;%ProgramFiles%\Git\cmd"
 set "HAVEJUCE="
 if exist "%SRC%JUCE\CMakeLists.txt" set "HAVEJUCE=1"
+if exist "%SRC%..\EasyAudio\JUCE\CMakeLists.txt" set "HAVEJUCE=1"
 if exist "%SRC%..\Clarity-XL\JUCE\CMakeLists.txt" set "HAVEJUCE=1"
 if not defined HAVEJUCE (
   echo [3/6] Lade JUCE 8.0.4 ...

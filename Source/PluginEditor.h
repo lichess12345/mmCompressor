@@ -1,5 +1,5 @@
 #pragma once
-// Editor in the Clarity-XL suite layout: header with presets and model tabs, central display,
+// Editor in the EasyAudio suite layout (formerly Clarity-XL): header with presets and model tabs, central display,
 // meter strip, right panel (MONITOR / DYNAMICS / ADVANCED / VOLUME), sidechain strip at the bottom.
 // Scales with a fixed aspect ratio (base 1060 x 740).
 

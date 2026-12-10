@@ -23,7 +23,7 @@ All code is in `Source/`.
 | `CompressorParameters.*` | Parameter IDs, APVTS layout, `ParameterReader` -> snapshot |
 | `Presets.*` | 12 factory presets, save/load `.mmcpreset` |
 | `PluginProcessor.*` | Buses (stereo + sidechain), processBlock, meter atomics, waveform FIFO, A/B, state |
-| `StudioLookAndFeel.*` | Suite look shared with Clarity-XL (colours, knobs, buttons) |
+| `StudioLookAndFeel.*` | Suite look shared with EasyAudio (formerly Clarity-XL) (colours, knobs, buttons) |
 | `GuiComponents.*` | Transfer curve display, meter strip, detector EQ, knob/bar/segment widgets |
 | `PluginEditor.*` | Layout 1060 x 740, scales with fixed aspect ratio |
 

@@ -1,6 +1,7 @@
 # Notes for AI coding agents
 
-- **Build/test loop:** configure with `-DMMC_BUILD_TESTS=ON`, build `MMCTests` and run it. All checks must pass before shipping. JUCE is looked up in `./JUCE`, otherwise `../Clarity-XL/JUCE`.
+- **Developer name (1.3.0):** the developer brand is **EasyAudio** (formerly Clarity Audio): `COMPANY_NAME` in CMakeLists.txt and visible texts say EasyAudio. Never change the plugin IDs (`Clrt`/`Kmmc`), parameter IDs or the `.mmcpreset` format. The product name stays mmCompressor.
+- **Build/test loop:** configure with `-DMMC_BUILD_TESTS=ON`, build `MMCTests` and run it. All checks must pass before shipping. JUCE is looked up in `./JUCE`, otherwise `../EasyAudio/JUCE` or `../Clarity-XL/JUCE` (or pass `-DJUCE_DIR=...`).
 - **Extra test modes:** `MMCTests --bench` (CPU load), `MMCTests --snapshot ui.png` (renders the editor for visual checks), `--msdiag`, `--msdiag2`, `--userdiag` (M/S and user-scenario diagnostics).
 - **Parameter IDs are frozen.** The 29 IDs from the design spec v3.4 never change; new parameters (`upwardRatio`, `msTarget`, `sideThreshold`, `lookahead`) are only ever appended so existing DAW projects keep loading. Plugin ID: manufacturer `Clrt`, plugin `Kmmc`.
 - **Adding a parameter:** ID + layout in `CompressorParameters.*` -> field in `ParameterSnapshot.h` (and `sanitized()`) -> `ParameterReader` -> DSP -> UI attachment in `PluginEditor.cpp`.

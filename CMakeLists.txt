@@ -9,10 +9,12 @@ if(MSVC)
     add_compile_options(/Oi /Ot)
 endif()
 
-# JUCE: -DJUCE_DIR=..., sonst ./JUCE, sonst das JUCE von Clarity-XL daneben
+# JUCE: -DJUCE_DIR=..., else ./JUCE, else the JUCE of the sister plugin EasyAudio (formerly Clarity-XL) next to it
 if(NOT DEFINED JUCE_DIR)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/CMakeLists.txt")
         set(JUCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/JUCE")
+    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../EasyAudio/JUCE/CMakeLists.txt")
+        set(JUCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../EasyAudio/JUCE")
     elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../Clarity-XL/JUCE/CMakeLists.txt")
         set(JUCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Clarity-XL/JUCE")
     else()
@@ -41,7 +43,7 @@ set(MMC_PLUGIN_SOURCES
 )
 
 juce_add_plugin(MultiModeKompressor
-    COMPANY_NAME "Clarity Audio"
+    COMPANY_NAME "EasyAudio"
     PRODUCT_NAME "mmCompressor"
     PLUGIN_MANUFACTURER_CODE Clrt
     PLUGIN_CODE Kmmc
